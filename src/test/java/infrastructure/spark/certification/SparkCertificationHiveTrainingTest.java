@@ -103,6 +103,7 @@ class SparkCertificationHiveTrainingTest {
         System.out.println(spark.sparkContext().getConf().toDebugString());
 
         String sparkEnv = SparkCore.getEnvironmentFromSparkUI(spark);
+        System.out.println(sparkEnv);
 
         // given
         Dataset<Long> df1 = spark.range(10000).unionByName(spark.range(1));

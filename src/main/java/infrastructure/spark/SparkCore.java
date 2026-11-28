@@ -50,6 +50,7 @@ public class SparkCore {
 
     /// call local spark ui to get environment \
     /// resolve dynamically spark ui URL \
+    /// return more infos than {@link org.apache.spark.SparkConf#toDebugString()} \
     /// [link](https://stackoverflow.com/a/76165958/6215824)
     public static String getEnvironmentFromSparkUI(SparkSession spark) {
         String uiUrl = spark.sparkContext().uiWebUrl().get();
