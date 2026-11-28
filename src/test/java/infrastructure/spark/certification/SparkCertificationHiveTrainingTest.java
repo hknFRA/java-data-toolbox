@@ -111,7 +111,11 @@ class SparkCertificationHiveTrainingTest {
         // https://www.google.com/search?q=java+thread+vs+cpu+thread&client=safari&hs=3H5q&sca_esv=b6a03ae6987bbec6&rls=en&biw=1656&bih=881&sxsrf=AKL5yDjtqT5FCYqySN6JXi0BhQe3Rk4CaA%3A1795868546217&ei=gscKa4rsDJGSkdUPg7-lgAY&uact=5&oq=java+thread+vs+cpu+thread&gs_lp=Egxnd3Mtd2l6LXNlcnAiGWphdmEgdGhyZWFkIHZzIGNwdSB0aHJlYWQyBBAAGB4yBRAAGO8FMgUQABjvBTIFEAAY7wUyBRAAGO8FMgUQABjvBUi8PlD_FFjjOHABeACQAQCYAbYBoAHcBKoBAzQuMrgBA8gBAPgBAZgCBaAC6QPCAggQABjvBRiwA5gDAIgGAZAGBZIHAzMuMqAH3hSyBwMyLjK4B-IDwgcDMi01yAcVgAgB&sclient=gws-wiz-serp
 
         // given
-        Dataset<Long> df1 = spark.range(10000).unionByName(spark.range(1));
+        // note : 2 rows with (id 0) is on different partitions
+        Dataset<Long> df1 = spark.range(1)
+                .unionByName(spark.range(1))
+                .repartition(2)
+                .unionByName(spark.range(2, 10000));
         Dataset<Row> df2 = df1.withColumn("random", functions.random().multiply(1000));
 
         // when
@@ -126,7 +130,7 @@ class SparkCertificationHiveTrainingTest {
         dfPart.show();
         System.out.println(dfPart.rdd().getNumPartitions());
 
-        // check same id is in same partition id
+        // check id 0 is in same partition id
         Dataset<Row> dfPartitionId = spark.sql("select *, spark_partition_id() from table_range_random where id = 0");
         long count = dfPartitionId.select("id", "spark_partition_id()").distinct().count();
         Assertions.assertThat(count).isEqualTo(1L);
