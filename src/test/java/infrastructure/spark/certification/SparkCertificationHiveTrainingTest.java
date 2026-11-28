@@ -111,26 +111,32 @@ class SparkCertificationHiveTrainingTest {
         // https://www.google.com/search?q=java+thread+vs+cpu+thread&client=safari&hs=3H5q&sca_esv=b6a03ae6987bbec6&rls=en&biw=1656&bih=881&sxsrf=AKL5yDjtqT5FCYqySN6JXi0BhQe3Rk4CaA%3A1795868546217&ei=gscKa4rsDJGSkdUPg7-lgAY&uact=5&oq=java+thread+vs+cpu+thread&gs_lp=Egxnd3Mtd2l6LXNlcnAiGWphdmEgdGhyZWFkIHZzIGNwdSB0aHJlYWQyBBAAGB4yBRAAGO8FMgUQABjvBTIFEAAY7wUyBRAAGO8FMgUQABjvBUi8PlD_FFjjOHABeACQAQCYAbYBoAHcBKoBAzQuMrgBA8gBAPgBAZgCBaAC6QPCAggQABjvBRiwA5gDAIgGAZAGBZIHAzMuMqAH3hSyBwMyLjK4B-IDwgcDMi01yAcVgAgB&sclient=gws-wiz-serp
 
         // given
-        // note : 2 rows with (id 0) is on different partitions
+        // df -> 1 partition + 2 rows with same (id, 0)
         Dataset<Long> df1 = spark.range(1)
+                .unionByName(spark.range(2, 100))
                 .unionByName(spark.range(1))
-                .repartition(2)
-                .unionByName(spark.range(2, 10000));
+                .repartition(1);
         Dataset<Row> df2 = df1.withColumn("random", functions.random().multiply(1000));
 
         // when
         df2.write().mode(SaveMode.Overwrite)
                 .bucketBy(10, "id")
-                .sortBy("random")
+                .sortBy("id")
                 .saveAsTable("table_range_random");
         Dataset<Row> table = spark.read().table("table_range_random");
+
+        // number of files
+        // bucketBy() create files <= parameter bucket
+        int filesCount = FileUtils.listFiles(new File("./hive-warehouse/table_range_random"), new String[]{"parquet"}, false).size();
+        Assertions.assertThat(filesCount).isLessThanOrEqualTo(10);
 
         // number of partitions
         Dataset<Row> dfPart = spark.sql("select distinct spark_partition_id() as spi from table_range_random order by spi asc");
         dfPart.show();
-        System.out.println(dfPart.rdd().getNumPartitions());
+        long countPartitions = dfPart.count();
+        Assertions.assertThat(countPartitions).isEqualTo(dfPart.rdd().getNumPartitions());
 
-        // check id 0 is in same partition id
+        // check (id, 0) is in same partition id
         Dataset<Row> dfPartitionId = spark.sql("select *, spark_partition_id() from table_range_random where id = 0");
         long count = dfPartitionId.select("id", "spark_partition_id()").distinct().count();
         Assertions.assertThat(count).isEqualTo(1L);
