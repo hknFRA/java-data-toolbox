@@ -100,10 +100,15 @@ class SparkCertificationHiveTrainingTest {
 
     @Test
     void test_spark_write_bucket_range() {
-        System.out.println(spark.sparkContext().getConf().toDebugString());
-
-        String sparkEnv = SparkCore.getEnvironmentFromSparkUI(spark);
-        System.out.println(sparkEnv);
+        // pourquoi les nombre de parttions ne sont pas les mêmes
+        // combien de partitions par executor
+        // spark spark_partition_id not equals getNumPartitions
+        // https://stackoverflow.com/questions/77189559/why-df-rdd-getnumpartitions-return-number-of-partitions-different-than-f-spark
+        // https://stackoverflow.com/questions/24622108/apache-spark-the-number-of-cores-vs-the-number-of-executors
+        // https://stackoverflow.com/questions/37871194/how-to-tune-spark-executor-number-cores-and-executor-memory
+        // https://www.reddit.com/r/AskProgramming/comments/nqowet/apple_m1_how_many_threads_per_core/
+        // sysctl -a | grep machdep.cpu
+        // https://www.google.com/search?q=java+thread+vs+cpu+thread&client=safari&hs=3H5q&sca_esv=b6a03ae6987bbec6&rls=en&biw=1656&bih=881&sxsrf=AKL5yDjtqT5FCYqySN6JXi0BhQe3Rk4CaA%3A1795868546217&ei=gscKa4rsDJGSkdUPg7-lgAY&uact=5&oq=java+thread+vs+cpu+thread&gs_lp=Egxnd3Mtd2l6LXNlcnAiGWphdmEgdGhyZWFkIHZzIGNwdSB0aHJlYWQyBBAAGB4yBRAAGO8FMgUQABjvBTIFEAAY7wUyBRAAGO8FMgUQABjvBUi8PlD_FFjjOHABeACQAQCYAbYBoAHcBKoBAzQuMrgBA8gBAPgBAZgCBaAC6QPCAggQABjvBRiwA5gDAIgGAZAGBZIHAzMuMqAH3hSyBwMyLjK4B-IDwgcDMi01yAcVgAgB&sclient=gws-wiz-serp
 
         // given
         Dataset<Long> df1 = spark.range(10000).unionByName(spark.range(1));
@@ -121,10 +126,10 @@ class SparkCertificationHiveTrainingTest {
         dfPart.show();
         System.out.println(dfPart.rdd().getNumPartitions());
 
-        spark.sql("select *, spark_partition_id() from table_range_random where id = 0").show();
-
-        // then
-
+        // check same id is in same partition id
+        Dataset<Row> dfPartitionId = spark.sql("select *, spark_partition_id() from table_range_random where id = 0");
+        long count = dfPartitionId.select("id", "spark_partition_id()").distinct().count();
+        Assertions.assertThat(count).isEqualTo(1L);
     }
 
     @Test
@@ -138,6 +143,13 @@ class SparkCertificationHiveTrainingTest {
 
         // then
 
+    }
+
+    @Test
+    void test_http_call_spark_ui() {
+        String sparkEnv = SparkCore.getEnvironmentFromSparkUI(spark);
+        System.out.println(sparkEnv);
+        Assertions.assertThat(sparkEnv).isNotEmpty();
     }
 
 }

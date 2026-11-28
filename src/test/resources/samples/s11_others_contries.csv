@@ -1,4 +1,4 @@
-id,pays,ville,population
+id,continent,pays,ville,population
 1,EUROPE,FRANCE,PARIS,100000
 2,EUROPE,FRANCE,LYON,200000
 3,EUROPE,FRANCE,MARSEILLE,30000
