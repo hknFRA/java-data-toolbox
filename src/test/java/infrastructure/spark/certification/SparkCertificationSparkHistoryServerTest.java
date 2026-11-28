@@ -25,36 +25,7 @@ import java.util.Map;
 
 class SparkCertificationSparkHistoryServerTest {
 
-
-    @RegisterExtension
-    public static PreparedDbExtension db =
-            EmbeddedPostgresExtension.preparedDatabase(
-                    FlywayPreparer.forClasspathLocation("db-testing/postgres/migration"));
-
-    JdbcSecrets secrets = JdbcSecrets.getJdbcSecrets(db.getTestDatabase());
-    String url = secrets.url();
-    String id = secrets.id();
-    String pass = "";
-
     SparkSession spark = SparkCore.getUnitTestSparkSessionWithHiveAndLogs();
-
-    NamedParameterJdbcTemplate namedParameterJdbcTemplate = JdbcTemplateClients.getNamedParameterJdbcTemplate(url, id, pass, PgCore.ORG_POSTGRESQL_DRIVER);
-
-    JavaDatasetSuiteBase javaDatasetSuiteBase = new JavaDatasetSuiteBase();
-
-    @BeforeEach
-    void beforeEach() {
-        Slf4jWithLogback.changeLevel(Map.of(
-                "org.apache.spark", "OFF",
-                "org.apache.parquet.hadoop", "OFF",
-                "org.apache.hadoop.mapreduce", "OFF",
-                "org.apache.parquet", "OFF"
-        ));
-        FileUtils.deleteQuietly(new File("./work"));
-        Dataset<Row> df = spark.read().option("header", true).csv("src/test/resources/samples/s1.csv");
-        SparkPg.write(df, url, id, pass, "public", "table_countries", SaveMode.Overwrite, 10);
-    }
-
 
     @Test
     void test_spark_context() {
