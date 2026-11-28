@@ -121,26 +121,20 @@ class SparkCertificationHiveTrainingTest {
         Dataset<Row> df2 = df1.withColumn("random", functions.random().multiply(1000));
 
         // when
+        String table = "table_range_random";
         df2.write().mode(SaveMode.Overwrite)
                 .bucketBy(10, "id")
                 .sortBy("id")
-                .saveAsTable("table_range_random");
-        Dataset<Row> table = spark.read().table("table_range_random");
+                .saveAsTable(table);
 
         // number of files
         // bucketBy() create files <= parameter bucket
         int filesCount = FileUtils.listFiles(new File("./hive-warehouse/table_range_random"), new String[]{"parquet"}, false).size();
         Assertions.assertThat(filesCount).isLessThanOrEqualTo(10);
 
-        // number of partitions
-        Dataset<Row> dfPart = spark.sql("select distinct spark_partition_id() as spi from table_range_random order by spi asc");
-        dfPart.show();
-        long countPartitions = dfPart.count();
-        Assertions.assertThat(countPartitions).isEqualTo(dfPart.rdd().getNumPartitions());
-
-        // check (id, 0) is in same partition id
-        Dataset<Row> dfPartitionId = spark.sql("select *, spark_partition_id() from table_range_random where id = 0");
-        long count = dfPartitionId.select("id", "spark_partition_id()").distinct().count();
+        // check (id, 0) is from same partition file
+        Dataset<Row> dfPartitionId = spark.sql("select *, input_file_name() from table_range_random where id = 0");
+        long count = dfPartitionId.select("id", "input_file_name()").distinct().count();
         Assertions.assertThat(count).isEqualTo(1L);
     }
 
@@ -163,18 +157,16 @@ class SparkCertificationHiveTrainingTest {
                 .bucketBy(10, "id")
                 .sortBy("id")
                 .saveAsTable(table);
-        Dataset<Row> dfTable = spark.read().table(table);
 
         // number of files
         // bucketBy() create files <= parameter bucket
         int filesCount = FileUtils.listFiles(new File("./hive-warehouse/table_range_random_2"), new String[]{"parquet"}, false).size();
         Assertions.assertThat(filesCount).isGreaterThan(10); // 3 partitions + 2 small (1 bucket each) + 1 big (10 bucket)
 
-        // number of partitions
-        Dataset<Row> dfPart = spark.sql("select distinct spark_partition_id() as spi from table_range_random_2 order by spi asc");
-        dfPart.show();
-        long countPartitions = dfPart.count();
-        Assertions.assertThat(countPartitions).isEqualTo(dfPart.rdd().getNumPartitions());
+        // check (id, 0) is from same partition file
+        Dataset<Row> dfPartitionId = spark.sql("select *, input_file_name() from table_range_random_2 where id = 0");
+        long count = dfPartitionId.select("id", "input_file_name()").distinct().count();
+        Assertions.assertThat(count).isEqualTo(2L);
     }
 
 
@@ -220,6 +212,7 @@ class SparkCertificationHiveTrainingTest {
     void test_write_n_partition_parquet_then_read() throws IOException {
         // WARNING : number of parquet partition not necessary number of read spark partition
         // check spark.default.parallelism
+        // spark.default.parallelism = N in local[N]
 
         // given
         int numPartitions = 10;
