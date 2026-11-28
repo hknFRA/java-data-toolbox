@@ -1,6 +1,7 @@
 package infrastructure.spark;
 
 import infrastructure.HttpClients;
+import org.apache.commons.io.FileUtils;
 import org.apache.spark.sql.Dataset;
 import org.apache.spark.sql.Row;
 import org.apache.spark.sql.SparkSession;
@@ -8,11 +9,16 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import tools.jackson.JacksonUtils;
 
+import java.io.File;
+import java.io.IOException;
+
 public class SparkCore {
 
 
     private static final Logger log = LoggerFactory.getLogger(SparkCore.class);
 
+    /// verify available core
+    /// {@code sysctl -a | grep machdep.cpu}
     public static SparkSession getUnitTestSparkSession() {
         log.info("start unit test spark session");
         return SparkSession.builder()
@@ -36,6 +42,33 @@ public class SparkCore {
                 .master("local[1]")
                 .enableHiveSupport()
                 .config("spark.sql.warehouse.dir", "./hive-warehouse")
+                .getOrCreate();
+    }
+
+    /// 2 level of spark installation
+    /// * Java Maven : build spark application. only maven dependency not pull all spark components
+    /// * Spark distribution : contains all spark component (spark-shell, spark-sql CLI, spark-history-server)
+    ///
+    /// [luminousmen](https://luminousmen.com/post/spark-history-server-and-monitoring-jobs-performance/) \
+    /// [japila](https://books.japila.pl/apache-spark-internals/history-server/configuration-properties) \
+    /// [spark](https://spark.apache.org/docs/latest/monitoring.html#spark-history-server-configuration-options)
+    public static SparkSession getUnitTestSparkSessionWithHiveAndLogs() {
+        log.info("start unit test spark session with hive and logs dirs");
+
+        String sparkEventLogs = "./spark-event";
+        try {
+            FileUtils.forceMkdir(new File(sparkEventLogs));
+        } catch (IOException e) {
+            throw new RuntimeException(e);
+        }
+
+        return SparkSession.builder()
+                .appName("unit-test-spark-session-hive")
+                .master("local[1]")
+                .enableHiveSupport()
+                .config("spark.sql.warehouse.dir", "./hive-warehouse")
+                .config("spark.eventLog.enabled", true)
+                .config("spark.eventLog.dir", sparkEventLogs)
                 .getOrCreate();
     }
 
