@@ -20,6 +20,8 @@ import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
 import tools.logger.Slf4jWithLogback;
 
 import java.io.File;
+import java.io.IOException;
+import java.nio.file.Files;
 import java.util.Map;
 
 class SparkCertificationHiveTrainingTest {
@@ -160,6 +162,23 @@ class SparkCertificationHiveTrainingTest {
         String sparkEnv = SparkCore.getEnvironmentFromSparkUI(spark);
         System.out.println(sparkEnv);
         Assertions.assertThat(sparkEnv).isNotEmpty();
+    }
+
+
+    @Test
+    void test_write_n_partition_parquet() throws IOException {
+        // given
+        int numPartitions = 10;
+        Dataset<Long> df = spark.range(1, 1000).repartition(numPartitions);
+        String dir = "./local/file-1";
+        FileUtils.deleteDirectory(new File(dir));
+
+        // when
+        df.write().mode(SaveMode.Overwrite).parquet(dir);
+
+        // then
+        int filesCount = FileUtils.listFiles(new File(dir), new String[]{"parquet"}, false).size();
+        Assertions.assertThat(filesCount).isEqualTo(numPartitions);
     }
 
 }
