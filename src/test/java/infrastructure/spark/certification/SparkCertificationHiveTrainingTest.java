@@ -144,6 +144,40 @@ class SparkCertificationHiveTrainingTest {
         Assertions.assertThat(count).isEqualTo(1L);
     }
 
+
+    @Test
+    void test_spark_write_n_partition_bucketBy_range() {
+        // each partition will create N files (bucket)
+
+        // given
+        // df -> 1 partition + 2 rows with same (id, 0)
+        Dataset<Long> df1 = spark.range(1)
+                .unionByName(spark.range(1))
+                .repartition(2)
+                .unionByName(spark.range(2, 100));
+        Dataset<Row> df2 = df1.withColumn("random", functions.random().multiply(1000));
+
+        // when
+        String table = "table_range_random_2";
+        df2.write().mode(SaveMode.Overwrite)
+                .bucketBy(10, "id")
+                .sortBy("id")
+                .saveAsTable(table);
+        Dataset<Row> dfTable = spark.read().table(table);
+
+        // number of files
+        // bucketBy() create files <= parameter bucket
+        int filesCount = FileUtils.listFiles(new File("./hive-warehouse/table_range_random_2"), new String[]{"parquet"}, false).size();
+        Assertions.assertThat(filesCount).isGreaterThan(10); // 3 partitions + 2 small (1 bucket each) + 1 big (10 bucket)
+
+        // number of partitions
+        Dataset<Row> dfPart = spark.sql("select distinct spark_partition_id() as spi from table_range_random_2 order by spi asc");
+        dfPart.show();
+        long countPartitions = dfPart.count();
+        Assertions.assertThat(countPartitions).isEqualTo(dfPart.rdd().getNumPartitions());
+    }
+
+
     @Test
     void test_spark_write_cluster() {
         // given
@@ -179,6 +213,26 @@ class SparkCertificationHiveTrainingTest {
         // then
         int filesCount = FileUtils.listFiles(new File(dir), new String[]{"parquet"}, false).size();
         Assertions.assertThat(filesCount).isEqualTo(numPartitions);
+    }
+
+
+    @Test
+    void test_write_n_partition_parquet_then_read() throws IOException {
+        // WARNING : number of parquet partition not necessary number of read spark partition
+        // check spark.default.parallelism
+
+        // given
+        int numPartitions = 10;
+        String dir = "./local/file-1";
+        FileUtils.deleteDirectory(new File(dir));
+
+        // when
+        Dataset<Long> df = spark.range(1, 1000).repartition(numPartitions);
+        df.write().mode(SaveMode.Overwrite).parquet(dir);
+        Dataset<Row> dfRead = spark.read().parquet(dir);
+
+        // then
+        Assertions.assertThat(dfRead.rdd().getNumPartitions()).isEqualTo(spark.sparkContext().defaultParallelism());
     }
 
 }
