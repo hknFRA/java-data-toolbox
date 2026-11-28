@@ -21,12 +21,12 @@ public class SparkCore {
                 .getOrCreate();
     }
 
-    /// * warehouse (aka datastore)
+    /// * warehouse (aka datastore) \
     /// contains data files
     /// not use spark default 'spark-warehouse'
     /// avoid conflicts with default values and in-memory catalog who use default spark-warehouse
     ///
-    /// * metastore
+    /// * metastore \
     /// contains data localization to tell where are data files to spark session
     /// default : metastore_db
     public static SparkSession getUnitTestSparkSessionWithHive() {
