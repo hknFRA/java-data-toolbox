@@ -33,7 +33,7 @@ public class SparkCore {
         log.info("start unit test spark session with hive");
         return SparkSession.builder()
                 .appName("unit-test-spark-session-hive")
-                .master("local[2]")
+                .master("local[1]")
                 .enableHiveSupport()
                 .config("spark.sql.warehouse.dir", "./hive-warehouse")
                 .getOrCreate();
