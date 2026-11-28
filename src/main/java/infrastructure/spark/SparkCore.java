@@ -1,10 +1,12 @@
 package infrastructure.spark;
 
+import infrastructure.HttpClients;
 import org.apache.spark.sql.Dataset;
 import org.apache.spark.sql.Row;
 import org.apache.spark.sql.SparkSession;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import tools.jackson.JacksonUtils;
 
 public class SparkCore {
 
@@ -46,4 +48,14 @@ public class SparkCore {
     }
 
 
+    /// call local spark ui to get environment \
+    /// resolve dynamically spark ui URL \
+    /// [link](https://stackoverflow.com/a/76165958/6215824)
+    public static String getEnvironmentFromSparkUI(SparkSession spark) {
+        String uiUrl = spark.sparkContext().uiWebUrl().get();
+        String appId = spark.sparkContext().applicationId();
+        String url = uiUrl + "/api/v1/applications/" + appId + "/environment";
+        String response = HttpClients.sendSimpleRequest(url);
+        return JacksonUtils.OBJECT_MAPPER.readTree(response).toPrettyString();
+    }
 }

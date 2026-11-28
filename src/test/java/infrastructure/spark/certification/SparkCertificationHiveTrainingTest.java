@@ -11,7 +11,6 @@ import io.zonky.test.db.postgres.junit5.EmbeddedPostgresExtension;
 import io.zonky.test.db.postgres.junit5.PreparedDbExtension;
 import org.apache.commons.io.FileUtils;
 import org.apache.spark.sql.*;
-import org.apache.spark.sql.catalyst.analysis.NoSuchTableException;
 import org.apache.spark.sql.types.DataTypes;
 import org.assertj.core.api.Assertions;
 import org.junit.jupiter.api.BeforeEach;
@@ -57,7 +56,7 @@ class SparkCertificationHiveTrainingTest {
 
 
     @Test
-    void test_spark_write_insertInto() throws NoSuchTableException {
+    void test_spark_write_insertInto() {
         // hierarchy : catalog.schema.table
         // native catalog.schemas
         // spark_schema.default
@@ -86,13 +85,42 @@ class SparkCertificationHiveTrainingTest {
     }
 
     @Test
-    void test_spark_write_bucket() throws NoSuchTableException {
+    void test_spark_write_bucket() {
         // given
-        Dataset<Row> df1 = spark.read().option("header", true).csv("src/test/resources/samples/s11_france_spain_london_italy.csv")
+        Dataset<Row> df1 = spark.read().option("header", true).csv("src/test/resources/samples/s11_others_contries.csv")
                 .withColumn("population", functions.col("population").cast(DataTypes.LongType));
 
         // when
-        df1.write().mode(SaveMode.Overwrite).bucketBy(1, "pays").sortBy("population").saveAsTable("table_bucket_pays");
+        df1.write().mode(SaveMode.Overwrite).bucketBy(2, "pays").sortBy("population").saveAsTable("table_bucket_pays");
+
+        // then
+
+    }
+
+
+    @Test
+    void test_spark_write_bucket_range() {
+        System.out.println(spark.sparkContext().getConf().toDebugString());
+
+        String sparkEnv = SparkCore.getEnvironmentFromSparkUI(spark);
+
+        // given
+        Dataset<Long> df1 = spark.range(10000).unionByName(spark.range(1));
+        Dataset<Row> df2 = df1.withColumn("random", functions.random().multiply(1000));
+
+        // when
+        df2.write().mode(SaveMode.Overwrite)
+                .bucketBy(10, "id")
+                .sortBy("random")
+                .saveAsTable("table_range_random");
+        Dataset<Row> table = spark.read().table("table_range_random");
+
+        // number of partitions
+        Dataset<Row> dfPart = spark.sql("select distinct spark_partition_id() as spi from table_range_random order by spi asc");
+        dfPart.show();
+        System.out.println(dfPart.rdd().getNumPartitions());
+
+        spark.sql("select *, spark_partition_id() from table_range_random where id = 0").show();
 
         // then
 
@@ -101,11 +129,11 @@ class SparkCertificationHiveTrainingTest {
     @Test
     void test_spark_write_cluster() {
         // given
-        Dataset<Row> df1 = spark.read().option("header", true).csv("src/test/resources/samples/s11_france_spain_london_italy.csv")
+        Dataset<Row> df1 = spark.read().option("header", true).csv("src/test/resources/samples/s11_others_contries.csv")
                 .withColumn("population", functions.col("population").cast(DataTypes.LongType));
 
         // when
-        df1.write().mode(SaveMode.Overwrite).clusterBy("pays", "id").saveAsTable("table_bucket_pays");
+        df1.write().mode(SaveMode.Overwrite).clusterBy("continent", "pays").saveAsTable("table_bucket_pays");
 
         // then
 
