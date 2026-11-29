@@ -17,6 +17,15 @@ public class SparkCore {
 
     private static final Logger log = LoggerFactory.getLogger(SparkCore.class);
 
+    public static SparkSession getUnitTestSparkSession(String cores) {
+        log.info("start unit test spark session with cores");
+        return SparkSession.builder()
+                .appName("unit-test-spark-session")
+                .master("local[%s]".formatted(cores))
+                .getOrCreate();
+    }
+
+
     /// verify available core
     /// {@code sysctl -a | grep machdep.cpu}
     public static SparkSession getUnitTestSparkSession() {
