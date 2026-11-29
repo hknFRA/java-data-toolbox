@@ -13,6 +13,7 @@ import org.apache.commons.io.FileUtils;
 import org.apache.spark.sql.*;
 import org.apache.spark.sql.types.DataTypes;
 import org.assertj.core.api.Assertions;
+import org.assertj.core.data.Offset;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.RegisterExtension;
@@ -21,7 +22,6 @@ import tools.logger.Slf4jWithLogback;
 
 import java.io.File;
 import java.io.IOException;
-import java.nio.file.Files;
 import java.util.Map;
 
 class SparkCertificationHiveTrainingTest {
@@ -167,6 +167,59 @@ class SparkCertificationHiveTrainingTest {
         Dataset<Row> dfPartitionId = spark.sql("select *, input_file_name() from table_range_random_2 where id = 0");
         long count = dfPartitionId.select("id", "input_file_name()").distinct().count();
         Assertions.assertThat(count).isEqualTo(2L);
+    }
+
+
+    @Test
+    void test_spark_range_3_repartition_with_2_coalesce_then_skew_data() {
+        // each partition will create N files (bucket)
+        // coalesce() redisposition locale des partitions sans exploration / équilibrage des rows
+
+        // given
+        // df -> 1 partition + 2 rows with same (id, 0)
+        Dataset<Long> df1 = spark.range(1)
+                .unionByName(spark.range(1))
+                .repartition(2)
+                .unionByName(spark.range(2, 100));
+        Dataset<Row> df2 = df1.withColumn("random", functions.random().multiply(1000));
+
+        // when
+        df1.rdd().getNumPartitions();
+        Dataset<Row> dfCoalesce = df2.coalesce(2);
+        dfCoalesce.rdd().getNumPartitions();
+        dfCoalesce.createOrReplaceTempView("df");
+        Dataset<Row> dfSpi = spark.sql("select spark_partition_id() , count(*) as c_ from df group by spark_partition_id()");
+        dfSpi.show(false);
+
+        // then
+        Long c1 = dfSpi.collectAsList().getFirst().getAs("c_");
+        Long c2 = dfSpi.collectAsList().getLast().getAs("c_");
+        Assertions.assertThat(c1).isNotCloseTo(c2, Offset.offset(50L));
+    }
+
+
+    @Test
+    void test_spark_range_3_repartition_with_2_repartition_then_well_balanced_data() {
+        // each partition will create N files (bucket)
+
+        // given
+        // df -> 1 partition + 2 rows with same (id, 0)
+        Dataset<Long> df1 = spark.range(1)
+                .unionByName(spark.range(1))
+                .repartition(2)
+                .unionByName(spark.range(2, 100));
+        Dataset<Row> df2 = df1.withColumn("random", functions.random().multiply(1000));
+
+        // when
+        Dataset<Row> df = df2.repartition(2);
+        df.createOrReplaceTempView("df");
+        Dataset<Row> dfSpi = spark.sql("select spark_partition_id() , count(*) as c_ from df group by spark_partition_id()");
+        dfSpi.show(false);
+
+        // then
+        Long c1 = dfSpi.collectAsList().getFirst().getAs("c_");
+        Long c2 = dfSpi.collectAsList().getLast().getAs("c_");
+        Assertions.assertThat(c1).isCloseTo(c2, Offset.offset(5L));
     }
 
 
