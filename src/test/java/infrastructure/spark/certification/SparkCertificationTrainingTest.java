@@ -528,4 +528,15 @@ class SparkCertificationTrainingTest {
         df4.explain(true);
     }
 
+    @Test
+    void test_read_txt_file() {
+        // Dataset<Row>
+        Dataset<Row> df1 = spark.read().text("src/test/resources/samples/s12.txt");
+        df1.show(false);
+
+        // Dataset<String>
+        Dataset<String> df2 = spark.read().textFile("src/test/resources/samples/s12.txt");
+        df2.show(false);
+    }
+
 }
