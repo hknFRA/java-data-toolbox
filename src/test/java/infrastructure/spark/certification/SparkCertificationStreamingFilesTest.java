@@ -3,6 +3,7 @@ package infrastructure.spark.certification;
 import infrastructure.spark.SparkCore;
 import org.apache.commons.io.FileUtils;
 import org.apache.spark.sql.*;
+import org.apache.spark.sql.streaming.OutputMode;
 import org.apache.spark.sql.streaming.StreamingQuery;
 import org.apache.spark.sql.streaming.StreamingQueryException;
 import org.apache.spark.sql.streaming.Trigger;
@@ -17,10 +18,16 @@ import java.util.Map;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.TimeoutException;
 
+/// todo
+/// spark streaming an partitioning when reading data
+/// spark.conf.set("spark.sal.sources.partitionOverwriteMode" "dynamic")
+
+
 class SparkCertificationStreamingFilesTest {
 
     // spark
     SparkSession spark = SparkCore.getUnitTestSparkSession("4");
+    String checkpointDir = "./spark-streaming-checkpoint";
 
     @BeforeEach
     void beforeEach() {
@@ -31,6 +38,7 @@ class SparkCertificationStreamingFilesTest {
                 "org.apache.parquet", "OFF"
         ));
         FileUtils.deleteQuietly(new File("./work"));
+        FileUtils.deleteQuietly(new File(checkpointDir));
     }
 
 
@@ -76,5 +84,51 @@ class SparkCertificationStreamingFilesTest {
                 .awaitTermination();
     }
 
+    @Test
+    void test_sparkstream_rate() throws TimeoutException, StreamingQueryException {
+        // todo
+        //.withWatermark();
+        //.outputMode()
+
+        // context
+        // Simulated input dataframe
+        // use checkpoint to save offset in writeStream
+
+        // given
+        Dataset<Row> dfInRate = spark.readStream()
+                .format("rate")
+                .option("rowsPerSecond", 1000)
+                .load()
+                .repartition(1)
+                .withColumn("random", functions.random().multiply(100));
+
+        // warning : with rate, 1st batch return empty df
+        dfInRate.writeStream()
+                .trigger(Trigger.AvailableNow())
+                .format("console")
+                .option("truncate", false)
+                .option("checkpointLocation", checkpointDir)
+                .start()
+                .awaitTermination();
+
+        // consume
+        dfInRate
+                .withWatermark("timestamp", "20 microseconds")
+                .groupBy(functions.window(functions.col("timestamp"), "3 microseconds"))
+                .agg(functions.sum("random"))
+                .writeStream()
+                .trigger(Trigger.AvailableNow())
+                .outputMode(OutputMode.Append())
+                .format("console")
+                .option("truncate", false)
+                .option("checkpointLocation", checkpointDir)
+                .start()
+                .awaitTermination();
+    }
+
+    @Test
+    void test_sparkstream_rate_with_watermark_and_state_store() throws StreamingQueryException, TimeoutException {
+        // todo
+    }
 
 }
