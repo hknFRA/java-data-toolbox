@@ -48,3 +48,4 @@ hive-warehouse
 metastore_db
 derby.log
 spark-event
+spark-streaming-checkpoint

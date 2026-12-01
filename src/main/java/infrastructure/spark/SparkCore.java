@@ -12,6 +12,8 @@ import tools.jackson.JacksonUtils;
 import java.io.File;
 import java.io.IOException;
 
+/// * spark conf programmatic interface \
+/// {@link org.apache.spark.sql.internal.SQLConf$}
 public class SparkCore {
 
 
