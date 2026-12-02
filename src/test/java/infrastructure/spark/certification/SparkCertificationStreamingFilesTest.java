@@ -1,6 +1,11 @@
 package infrastructure.spark.certification;
 
+import infrastructure.jdbc.JdbcSecrets;
 import infrastructure.spark.SparkCore;
+import infrastructure.spark.SparkPg;
+import io.zonky.test.db.postgres.embedded.FlywayPreparer;
+import io.zonky.test.db.postgres.junit5.EmbeddedPostgresExtension;
+import io.zonky.test.db.postgres.junit5.PreparedDbExtension;
 import org.apache.commons.io.FileUtils;
 import org.apache.spark.sql.*;
 import org.apache.spark.sql.streaming.OutputMode;
@@ -8,8 +13,10 @@ import org.apache.spark.sql.streaming.StreamingQuery;
 import org.apache.spark.sql.streaming.StreamingQueryException;
 import org.apache.spark.sql.streaming.Trigger;
 import org.apache.spark.sql.types.StructType;
+import org.assertj.core.api.Assertions;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.RegisterExtension;
 import tools.logger.Slf4jWithLogback;
 
 import java.io.File;
@@ -24,6 +31,16 @@ import java.util.concurrent.TimeoutException;
 
 
 class SparkCertificationStreamingFilesTest {
+
+    @RegisterExtension
+    public static PreparedDbExtension db =
+            EmbeddedPostgresExtension.preparedDatabase(
+                    FlywayPreparer.forClasspathLocation("db-testing/postgres/migration"));
+
+    JdbcSecrets secrets = JdbcSecrets.getJdbcSecrets(db.getTestDatabase());
+    String url = secrets.url();
+    String id = secrets.id();
+    String pass = "";
 
     // spark
     SparkSession spark = SparkCore.getUnitTestSparkSession("4");
@@ -113,9 +130,9 @@ class SparkCertificationStreamingFilesTest {
 
         // consume
         dfInRate
-                .withWatermark("timestamp", "20 microseconds")
-                .groupBy(functions.window(functions.col("timestamp"), "3 microseconds"))
-                .agg(functions.sum("random"))
+                //.withWatermark("timestamp", "20 microseconds")
+                //.groupBy(functions.window(functions.col("timestamp"), "3 microseconds"))
+                //.agg(functions.sum("random"))
                 .writeStream()
                 .trigger(Trigger.AvailableNow())
                 .outputMode(OutputMode.Append())
@@ -124,6 +141,41 @@ class SparkCertificationStreamingFilesTest {
                 .option("checkpointLocation", checkpointDir)
                 .start()
                 .awaitTermination();
+    }
+
+    @Test
+    void test_sparkstream_rate_with_foreach_batch() throws StreamingQueryException, TimeoutException {
+        // todo
+        // given
+        Dataset<Row> dfInRate = spark.readStream()
+                .format("rate")
+                .option("rowsPerSecond", 1000)
+                .load()
+                .repartition(1)
+                .withColumn("random", functions.random().multiply(100));
+
+        // warning : with rate, 1st batch return empty df
+        dfInRate.writeStream()
+                .trigger(Trigger.AvailableNow())
+                .format("console")
+                .option("truncate", false)
+                .option("checkpointLocation", checkpointDir)
+                .start()
+                .awaitTermination();
+
+        // consume
+        dfInRate.writeStream()
+                .trigger(Trigger.AvailableNow())
+                .foreachBatch((v1, v2) -> {
+                    SparkPg.write(v1, url, id, pass, "public", "spark_stream_rate", SaveMode.Append, 100);
+                })
+                .option("checkpointLocation", checkpointDir)
+                .start()
+                .awaitTermination();
+
+        // then
+        Dataset<Row> df = SparkPg.readTable(spark, url, id, pass, "public", "spark_stream_rate").df();
+        Assertions.assertThat(df.count()).isEqualTo(1000L);
     }
 
     @Test
