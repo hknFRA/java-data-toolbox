@@ -178,6 +178,55 @@ class SparkCertificationStreamingFilesTest {
         Assertions.assertThat(df.count()).isEqualTo(1000L);
     }
 
+
+    @Test
+    void test_sparkstream_rate_with_foreach_batch_2_times() throws StreamingQueryException, TimeoutException, InterruptedException {
+        // todo
+        // given
+        Dataset<Row> dfInRate = spark.readStream()
+                .format("rate")
+                .option("rowsPerSecond", 1000)
+                .load()
+                .repartition(1)
+                .withColumn("random", functions.random().multiply(100));
+
+        // warning : with rate, 1st batch return empty df
+        dfInRate.writeStream()
+                .trigger(Trigger.AvailableNow())
+                .format("console")
+                .option("truncate", false)
+                .option("checkpointLocation", checkpointDir)
+                .start()
+                .awaitTermination();
+
+        // consume
+        dfInRate.writeStream()
+                .trigger(Trigger.AvailableNow())
+                .foreachBatch((v1, v2) -> {
+                    SparkPg.write(v1, url, id, pass, "public", "spark_stream_rate", SaveMode.Append, 100);
+                })
+                .option("checkpointLocation", checkpointDir)
+                .start()
+                .awaitTermination();
+
+        // wait because of rate rowsPerSecond props
+        Thread.sleep(1000);
+
+        dfInRate.writeStream()
+                .trigger(Trigger.AvailableNow())
+                .foreachBatch((v1, v2) -> {
+                    SparkPg.write(v1, url, id, pass, "public", "spark_stream_rate", SaveMode.Append, 100);
+                })
+                .option("checkpointLocation", checkpointDir)
+                .start()
+                .awaitTermination();
+
+        // then
+        Dataset<Row> df = SparkPg.readTable(spark, url, id, pass, "public", "spark_stream_rate").df();
+        Assertions.assertThat(df.count()).isGreaterThanOrEqualTo(2000L);
+    }
+
+
     @Test
     void test_sparkstream_rate_with_watermark_and_state_store() throws StreamingQueryException, TimeoutException {
         // todo
