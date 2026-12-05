@@ -6,13 +6,11 @@ import infrastructure.spark.SparkCore;
 import org.apache.commons.io.FileUtils;
 import org.apache.kafka.clients.admin.AdminClient;
 import org.apache.kafka.clients.admin.AdminClientConfig;
-import org.apache.kafka.clients.admin.RecordsToDelete;
 import org.apache.kafka.clients.consumer.ConsumerConfig;
 import org.apache.kafka.clients.consumer.KafkaConsumer;
 import org.apache.kafka.clients.producer.KafkaProducer;
 import org.apache.kafka.clients.producer.ProducerConfig;
 import org.apache.kafka.clients.producer.ProducerRecord;
-import org.apache.kafka.common.TopicPartition;
 import org.apache.spark.sql.Dataset;
 import org.apache.spark.sql.Row;
 import org.apache.spark.sql.SparkSession;
@@ -31,7 +29,10 @@ import tools.logger.Slf4jWithLogback;
 
 import java.io.File;
 import java.io.IOException;
-import java.util.*;
+import java.util.Collections;
+import java.util.List;
+import java.util.Map;
+import java.util.UUID;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.TimeoutException;
 
@@ -56,7 +57,7 @@ class SparkCertificationStreamingKafkaTest {
     String outDir = "./local/file-123";
 
     @BeforeEach
-    void beforeEach(EmbeddedKafkaBroker broker) throws IOException {
+    void beforeEach(EmbeddedKafkaBroker broker) throws ExecutionException, InterruptedException {
         Slf4jWithLogback.changeLevel(Map.of(
                 "org.apache.spark", "OFF",
                 "org.apache.parquet.hadoop", "OFF",
@@ -82,12 +83,7 @@ class SparkCertificationStreamingKafkaTest {
             kafkaClientsOK = true;
         }
 
-        for (int i = 0; i < 2; i++) {
-            TopicPartition topicPartition = new TopicPartition(TOPIC_SPARK, i);
-            Map<TopicPartition, RecordsToDelete> deleteMap = new HashMap<>();
-            deleteMap.put(topicPartition, RecordsToDelete.beforeOffset(-1));
-            kafkaAdmin.deleteRecords(deleteMap);
-        }
+        KafkaCore.purgeTopic(kafkaAdmin, TOPIC_SPARK);
 
         // clean checkpoint
         FileUtils.deleteQuietly(new File(checkpointDir));
@@ -145,6 +141,8 @@ class SparkCertificationStreamingKafkaTest {
 
     @Test
     void test_kafka_spark_read_stream_watermark_drop_duplicates() throws IOException, ExecutionException, InterruptedException, TimeoutException, StreamingQueryException {
+        // checkpoint save offset between batches
+
         // *LEGACY* spark streaming : https://spark.apache.org/docs/latest/streaming-programming-guide.html#note
         // *UP TO DATE* spark structured streaming : https://spark.apache.org/docs/latest/streaming/structured-streaming-kafka-integration.html
 
@@ -157,15 +155,13 @@ class SparkCertificationStreamingKafkaTest {
         KafkaCore.produce(kafkaProducer, lastEvt);
 
         // batch 0
-        Dataset<Row> df = spark.readStream()
+        spark.readStream()
                 .format("kafka")
                 .option("kafka.bootstrap.servers", servers)
                 .option("startingOffsets", "earliest")
                 .option("subscribe", TOPIC_SPARK)
                 .load()
-                .selectExpr("*", "spark_partition_id() as spi", "CAST(key AS STRING) as key_str", "CAST(value AS STRING) as value_str");
-
-        df
+                .selectExpr("*", "spark_partition_id() as spi", "CAST(key AS STRING) as key_str", "CAST(value AS STRING) as value_str")
                 .drop("key", "value")
                 .writeStream()
                 .outputMode(OutputMode.Append())
@@ -175,8 +171,6 @@ class SparkCertificationStreamingKafkaTest {
                 .option("path", outDir)
                 .start()
                 .awaitTermination();
-
-        if (1 == 2) return;
 
         // batch 1
         KafkaCore.injectDataToTopic(kafkaProducer, TOPIC_SPARK);
@@ -202,46 +196,10 @@ class SparkCertificationStreamingKafkaTest {
     }
 
 
+    // todo
+    //.withWatermark("timestamp", "1 second")
+    //.dropDuplicatesWithinWatermark("value_str")
     @Test
     void test() throws TimeoutException, StreamingQueryException, ExecutionException, InterruptedException {
-        // batch 0
-        spark.readStream()
-                .format("kafka")
-                .option("kafka.bootstrap.servers", servers)
-                .option("startingOffsets", "earliest")
-                .option("subscribe", TOPIC_SPARK)
-                .load()
-                .selectExpr("*", "spark_partition_id() as spi", "CAST(key AS STRING) as key_str", "CAST(value AS STRING) as value_str")
-                .drop("key", "value")
-                .writeStream()
-                .outputMode(OutputMode.Append())
-                .trigger(Trigger.AvailableNow())
-                .format("parquet")
-                .option("checkpointLocation", checkpointDir)
-                .option("path", outDir)
-                .start()
-                .awaitTermination();
-
-        // batch 1
-        KafkaCore.injectDataToTopic(kafkaProducer, TOPIC_SPARK);
-        spark.readStream()
-                .format("kafka")
-                .option("kafka.bootstrap.servers", servers)
-                .option("startingOffsets", "earliest")
-                .option("subscribe", TOPIC_SPARK)
-                .load()
-                .selectExpr("*", "spark_partition_id() as spi", "CAST(key AS STRING) as key_str", "CAST(value AS STRING) as value_str")
-                .drop("key", "value")
-                .writeStream()
-                .outputMode(OutputMode.Append())
-                .trigger(Trigger.AvailableNow())
-                .format("parquet")
-                .option("checkpointLocation", checkpointDir)
-                .option("path", outDir)
-                .start()
-                .awaitTermination();
-
-        // then
-        Assertions.assertThat(spark.read().parquet(outDir).count()).isEqualTo(21);
     }
 }

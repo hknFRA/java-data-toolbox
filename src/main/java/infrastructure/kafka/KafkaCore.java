@@ -1,5 +1,9 @@
 package infrastructure.kafka;
 
+import org.apache.kafka.clients.admin.AdminClient;
+import org.apache.kafka.clients.admin.DescribeTopicsResult;
+import org.apache.kafka.clients.admin.RecordsToDelete;
+import org.apache.kafka.clients.admin.TopicDescription;
 import org.apache.kafka.clients.consumer.ConsumerGroupMetadata;
 import org.apache.kafka.clients.consumer.ConsumerRecord;
 import org.apache.kafka.clients.consumer.ConsumerRecords;
@@ -7,15 +11,15 @@ import org.apache.kafka.clients.consumer.KafkaConsumer;
 import org.apache.kafka.clients.producer.KafkaProducer;
 import org.apache.kafka.clients.producer.ProducerRecord;
 import org.apache.kafka.clients.producer.RecordMetadata;
+import org.apache.kafka.common.KafkaFuture;
+import org.apache.kafka.common.TopicPartition;
 import org.jspecify.annotations.NonNull;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.slf4j.MDC;
 
 import java.time.Duration;
-import java.util.Map;
-import java.util.TreeMap;
-import java.util.UUID;
+import java.util.*;
 import java.util.concurrent.ExecutionException;
 import java.util.function.Function;
 
@@ -90,7 +94,7 @@ public class KafkaCore {
     public static @NonNull ProducerRecord<String, String> injectDataToTopic(KafkaProducer<String, String> kafkaProducer, String topic) throws ExecutionException, InterruptedException {
         ProducerRecord<String, String> lastEvt = null;
         String jsonStr = """
-                {"id":"%s" , "uuid":"%s"}""";
+                {"id":%s , "uuid":"%s"}""";
         for (int key = 0; key < 10; key++) {
             String uuid = UUID.randomUUID().toString();
             String value = jsonStr.formatted(key, uuid);
@@ -99,5 +103,24 @@ public class KafkaCore {
             lastEvt = evt;
         }
         return lastEvt;
+    }
+
+    /// purge events for all topic partitions \
+    /// kafka partition id start from 0 \
+    /// [baeldung](https://www.baeldung.com/java-kafka-partition-count-topic#retrieve-the-partition-number-using-java)
+    /// [stackoverflow](https://stackoverflow.com/a/57320474/6215824)
+    public static void purgeTopic(AdminClient kafkaAdminClient, String topic) throws ExecutionException, InterruptedException {
+        // get total partitions
+        DescribeTopicsResult describeTopicsResult = kafkaAdminClient.describeTopics(Collections.singletonList(topic));
+        Map<String, KafkaFuture<TopicDescription>> values = describeTopicsResult.topicNameValues();
+        int totalPartitions = values.get(topic).get().partitions().size();
+
+        // purge
+        for (int i = 0; i < totalPartitions; i++) {
+            TopicPartition topicPartition = new TopicPartition(topic, i);
+            Map<TopicPartition, RecordsToDelete> deleteMap = new HashMap<>();
+            deleteMap.put(topicPartition, RecordsToDelete.beforeOffset(-1));
+            kafkaAdminClient.deleteRecords(deleteMap);
+        }
     }
 }

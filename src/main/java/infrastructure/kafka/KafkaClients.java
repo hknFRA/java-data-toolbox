@@ -1,6 +1,7 @@
 package infrastructure.kafka;
 
-import org.apache.kafka.clients.consumer.*;
+import org.apache.kafka.clients.consumer.ConsumerConfig;
+import org.apache.kafka.clients.consumer.KafkaConsumer;
 import org.apache.kafka.clients.producer.KafkaProducer;
 import org.apache.kafka.clients.producer.ProducerConfig;
 import org.slf4j.Logger;
@@ -10,6 +11,10 @@ import java.util.List;
 import java.util.Properties;
 import java.util.UUID;
 
+/// 3 types of java clients :
+/// * consumer
+/// * producer
+/// * admin
 public class KafkaClients {
 
     private static final Logger log = LoggerFactory.getLogger(KafkaClients.class);
