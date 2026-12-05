@@ -26,9 +26,9 @@
         <scala.main.version>2.13</scala.main.version>
 
         <!-- kafka -->
-        <kafka.version>4.1.2</kafka.version>
-        <kafka-clients.version>4.1.2</kafka-clients.version>
-        <spring-kafka-test.version>4.1.1</spring-kafka-test.version>
+        <kafka.version>4.4.0</kafka.version>
+        <kafka-clients.version>4.4.0</kafka-clients.version>
+        <spring-kafka-test.version>4.2.0</spring-kafka-test.version>
 
         <!-- spring-framework
         https://github.com/spring-projects/spring-framework
