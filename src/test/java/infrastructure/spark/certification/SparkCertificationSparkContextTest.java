@@ -16,6 +16,7 @@ import org.apache.spark.sql.SaveMode;
 import org.apache.spark.sql.SparkSession;
 import org.apache.spark.sql.catalyst.analysis.NoSuchTableException;
 import org.apache.spark.util.LongAccumulator;
+import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.RegisterExtension;
@@ -38,7 +39,7 @@ class SparkCertificationSparkContextTest {
     String id = secrets.id();
     String pass = "";
 
-    SparkSession spark = SparkCore.getUnitTestSparkSession();
+    static SparkSession spark = SparkCore.getUnitTestSparkSession();
 
     NamedParameterJdbcTemplate namedParameterJdbcTemplate = JdbcTemplateClients.getNamedParameterJdbcTemplate(url, id, pass, PgCore.ORG_POSTGRESQL_DRIVER);
 
@@ -55,6 +56,11 @@ class SparkCertificationSparkContextTest {
         FileUtils.deleteQuietly(new File("./work"));
         Dataset<Row> df = spark.read().option("header", true).csv("src/test/resources/samples/s1.csv");
         SparkPg.write(df, url, id, pass, "public", "table_countries", SaveMode.Overwrite, 10);
+    }
+
+    @AfterAll
+    static void afterAll() {
+        spark.stop();
     }
 
 

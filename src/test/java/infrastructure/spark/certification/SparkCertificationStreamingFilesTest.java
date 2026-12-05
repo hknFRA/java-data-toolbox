@@ -14,6 +14,7 @@ import org.apache.spark.sql.streaming.StreamingQueryException;
 import org.apache.spark.sql.streaming.Trigger;
 import org.apache.spark.sql.types.StructType;
 import org.assertj.core.api.Assertions;
+import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.RegisterExtension;
@@ -43,7 +44,7 @@ class SparkCertificationStreamingFilesTest {
     String pass = "";
 
     // spark
-    SparkSession spark = SparkCore.getUnitTestSparkSession("4");
+    static SparkSession spark = SparkCore.getUnitTestSparkSession("4");
     String checkpointDir = "./spark-streaming-checkpoint";
 
     @BeforeEach
@@ -56,6 +57,11 @@ class SparkCertificationStreamingFilesTest {
         ));
         FileUtils.deleteQuietly(new File("./work"));
         FileUtils.deleteQuietly(new File(checkpointDir));
+    }
+
+    @AfterAll
+    static void afterAll() {
+        spark.stop();
     }
 
 

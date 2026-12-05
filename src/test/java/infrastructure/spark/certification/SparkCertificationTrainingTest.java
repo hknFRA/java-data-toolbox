@@ -16,6 +16,7 @@ import org.apache.spark.sql.api.java.UDF1;
 import org.apache.spark.sql.types.DataTypes;
 import org.apache.spark.sql.types.StructType;
 import org.assertj.core.api.Assertions;
+import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.RegisterExtension;
@@ -39,7 +40,7 @@ class SparkCertificationTrainingTest {
     String id = secrets.id();
     String pass = "";
 
-    SparkSession spark = SparkCore.getUnitTestSparkSession();
+    static SparkSession spark = SparkCore.getUnitTestSparkSession();
 
     NamedParameterJdbcTemplate namedParameterJdbcTemplate = JdbcTemplateClients.getNamedParameterJdbcTemplate(url, id, pass, PgCore.ORG_POSTGRESQL_DRIVER);
 
@@ -56,6 +57,11 @@ class SparkCertificationTrainingTest {
         FileUtils.deleteQuietly(new File("./work"));
         Dataset<Row> df = spark.read().option("header", true).csv("src/test/resources/samples/s1.csv");
         SparkPg.write(df, url, id, pass, "public", "table_countries", SaveMode.Overwrite, 10);
+    }
+
+    @AfterAll
+    static void afterAll() {
+        spark.stop();
     }
 
 

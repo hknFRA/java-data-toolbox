@@ -24,7 +24,7 @@ import java.util.Map;
 
 class SparkCertificationMultipleCoreTest {
 
-    SparkSession spark = SparkCore.getUnitTestSparkSession("4");
+    static SparkSession spark = SparkCore.getUnitTestSparkSession("4");
 
     @BeforeEach
     void beforeEach() {
@@ -35,6 +35,11 @@ class SparkCertificationMultipleCoreTest {
                 "org.apache.parquet", "OFF"
         ));
         FileUtils.deleteQuietly(new File("./work"));
+    }
+
+    @AfterAll
+    static void afterAll() {
+        spark.stop();
     }
 
 

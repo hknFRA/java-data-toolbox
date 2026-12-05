@@ -46,7 +46,7 @@ class SparkCertificationStreamingKafkaTest {
     static String servers;
 
     // spark
-    SparkSession spark = SparkCore.getUnitTestSparkSession("4");
+    static SparkSession spark = SparkCore.getUnitTestSparkSession("4");
 
     @BeforeEach
     void beforeEach(EmbeddedKafkaBroker broker) throws IOException {
@@ -78,6 +78,7 @@ class SparkCertificationStreamingKafkaTest {
     static void afterAll() {
         kafkaConsumer.close();
         kafkaProducer.close();
+        spark.stop();
     }
 
 
