@@ -7,6 +7,7 @@ import org.apache.kafka.clients.consumer.KafkaConsumer;
 import org.apache.kafka.clients.producer.KafkaProducer;
 import org.apache.kafka.clients.producer.ProducerRecord;
 import org.apache.kafka.clients.producer.RecordMetadata;
+import org.jspecify.annotations.NonNull;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.slf4j.MDC;
@@ -14,6 +15,7 @@ import org.slf4j.MDC;
 import java.time.Duration;
 import java.util.Map;
 import java.util.TreeMap;
+import java.util.UUID;
 import java.util.concurrent.ExecutionException;
 import java.util.function.Function;
 
@@ -81,5 +83,21 @@ public class KafkaCore {
         logMdc.put(mdc_kafka_producer_send_time_ms.name(), String.valueOf(endTime));
         logMdc.forEach(MDC::put);
         log.info("kafka message produce ok. time ms : {}", endTime);
+    }
+
+    /// test purposes only \
+    /// inject some data to kafka topic and get last event injected
+    public static @NonNull ProducerRecord<String, String> injectDataToTopic(KafkaProducer<String, String> kafkaProducer, String topic) throws ExecutionException, InterruptedException {
+        ProducerRecord<String, String> lastEvt = null;
+        String jsonStr = """
+                {"id":"%s" , "uuid":"%s"}""";
+        for (int key = 0; key < 10; key++) {
+            String uuid = UUID.randomUUID().toString();
+            String value = jsonStr.formatted(key, uuid);
+            ProducerRecord<String, String> evt = new ProducerRecord<>(topic, String.valueOf(key), value);
+            KafkaCore.produce(kafkaProducer, evt);
+            lastEvt = evt;
+        }
+        return lastEvt;
     }
 }

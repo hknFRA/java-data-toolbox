@@ -12,9 +12,11 @@ import org.apache.kafka.clients.producer.ProducerRecord;
 import org.apache.spark.sql.Dataset;
 import org.apache.spark.sql.Row;
 import org.apache.spark.sql.SparkSession;
+import org.apache.spark.sql.streaming.OutputMode;
 import org.apache.spark.sql.streaming.StreamingQuery;
 import org.apache.spark.sql.streaming.StreamingQueryException;
 import org.apache.spark.sql.streaming.Trigger;
+import org.assertj.core.api.Assertions;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -47,6 +49,8 @@ class SparkCertificationStreamingKafkaTest {
 
     // spark
     static SparkSession spark = SparkCore.getUnitTestSparkSession("4");
+    String checkpointDir = "./spark-streaming-checkpoint";
+    String outDir = "./local/file-123";
 
     @BeforeEach
     void beforeEach(EmbeddedKafkaBroker broker) throws IOException {
@@ -71,6 +75,9 @@ class SparkCertificationStreamingKafkaTest {
 
             initOk = true;
         }
+
+        // clean checkpoint
+        FileUtils.deleteQuietly(new File(checkpointDir));
     }
 
 
@@ -118,6 +125,69 @@ class SparkCertificationStreamingKafkaTest {
                 .start();
         start.awaitTermination();
 
+    }
+
+
+    @Test
+    void test_kafka_spark_read_stream_watermark_drop_duplicates() throws IOException, ExecutionException, InterruptedException, TimeoutException, StreamingQueryException {
+        // *LEGACY* spark streaming : https://spark.apache.org/docs/latest/streaming-programming-guide.html#note
+        // *UP TO DATE* spark structured streaming : https://spark.apache.org/docs/latest/streaming/structured-streaming-kafka-integration.html
+
+        // https://stackoverflow.com/questions/72172035/spark-stuctured-streaming-streamingquery-awaittermination-does-not-exit-after
+
+        // org.apache.spark.sql.AnalysisException: Queries with streaming sources must be executed with writeStream.start(),
+        // or from a streaming table or flow definition within a Spark Declarative Pipeline
+
+        ProducerRecord<String, String> lastEvt = KafkaCore.injectDataToTopic(kafkaProducer, TOPIC_SPARK);
+        KafkaCore.produce(kafkaProducer, lastEvt);
+
+        // batch 0
+        spark.readStream()
+                .format("kafka")
+                .option("kafka.bootstrap.servers", servers)
+                .option("startingOffsets", "earliest")
+                .option("subscribe", TOPIC_SPARK)
+                .load()
+                .selectExpr("*", "spark_partition_id() as spi", "CAST(key AS STRING) as key_str", "CAST(value AS STRING) as value_str")
+                .drop("key", "value")
+                .writeStream()
+                .outputMode(OutputMode.Append())
+                .trigger(Trigger.AvailableNow())
+                .format("parquet")
+                .option("checkpointLocation", checkpointDir)
+                .option("path", outDir)
+                .start()
+                .awaitTermination();
+
+        // batch 1
+        KafkaCore.injectDataToTopic(kafkaProducer, TOPIC_SPARK);
+        spark.readStream()
+                .format("kafka")
+                .option("kafka.bootstrap.servers", servers)
+                .option("startingOffsets", "earliest")
+                .option("subscribe", TOPIC_SPARK)
+                .load()
+                .selectExpr("*", "spark_partition_id() as spi", "CAST(key AS STRING) as key_str", "CAST(value AS STRING) as value_str")
+                .drop("key", "value")
+                .writeStream()
+                .outputMode(OutputMode.Append())
+                .trigger(Trigger.AvailableNow())
+                .format("parquet")
+                .option("checkpointLocation", checkpointDir)
+                .option("path", outDir)
+                .start()
+                .awaitTermination();
+
+        // then
+        Assertions.assertThat(spark.read().parquet(outDir).count()).isEqualTo(21);
+    }
+
+
+    @Test
+    void test() {
+        // todo
+        //.withWatermark("timestamp", "1 second")
+        //.dropDuplicatesWithinWatermark("value_str")
     }
 
 
