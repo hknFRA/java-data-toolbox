@@ -4,11 +4,15 @@ import infrastructure.kafka.KafkaClients;
 import infrastructure.kafka.KafkaCore;
 import infrastructure.spark.SparkCore;
 import org.apache.commons.io.FileUtils;
+import org.apache.kafka.clients.admin.AdminClient;
+import org.apache.kafka.clients.admin.AdminClientConfig;
+import org.apache.kafka.clients.admin.RecordsToDelete;
 import org.apache.kafka.clients.consumer.ConsumerConfig;
 import org.apache.kafka.clients.consumer.KafkaConsumer;
 import org.apache.kafka.clients.producer.KafkaProducer;
 import org.apache.kafka.clients.producer.ProducerConfig;
 import org.apache.kafka.clients.producer.ProducerRecord;
+import org.apache.kafka.common.TopicPartition;
 import org.apache.spark.sql.Dataset;
 import org.apache.spark.sql.Row;
 import org.apache.spark.sql.SparkSession;
@@ -27,9 +31,7 @@ import tools.logger.Slf4jWithLogback;
 
 import java.io.File;
 import java.io.IOException;
-import java.util.List;
-import java.util.Map;
-import java.util.UUID;
+import java.util.*;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.TimeoutException;
 
@@ -42,9 +44,10 @@ class SparkCertificationStreamingKafkaTest {
     static final String TOPIC_SPARK = "my-topic-spark-test";
 
     // init vars
-    boolean initOk;
+    boolean kafkaClientsOK;
     static KafkaConsumer<String, String> kafkaConsumer;
     static KafkaProducer<String, String> kafkaProducer;
+    static AdminClient kafkaAdmin;
     static String servers;
 
     // spark
@@ -63,7 +66,7 @@ class SparkCertificationStreamingKafkaTest {
         FileUtils.deleteQuietly(new File("./work"));
 
         // inject kafka broker from before all
-        if (!initOk) {
+        if (!kafkaClientsOK) {
             // producer
             Map<String, Object> producerProps = KafkaTestUtils.producerProps(broker);
             servers = producerProps.get(ProducerConfig.BOOTSTRAP_SERVERS_CONFIG).toString();
@@ -73,11 +76,22 @@ class SparkCertificationStreamingKafkaTest {
             Map<String, Object> consumerProps = KafkaTestUtils.consumerProps(broker, UUID.randomUUID().toString(), false);
             kafkaConsumer = KafkaClients.getSimpleConsumer(consumerProps.get(ConsumerConfig.BOOTSTRAP_SERVERS_CONFIG).toString(), List.of(TOPIC_SPARK));
 
-            initOk = true;
+            kafkaAdmin = AdminClient.create(Collections.singletonMap(AdminClientConfig.BOOTSTRAP_SERVERS_CONFIG,
+                    consumerProps.get(ConsumerConfig.BOOTSTRAP_SERVERS_CONFIG).toString()));
+
+            kafkaClientsOK = true;
+        }
+
+        for (int i = 0; i < 2; i++) {
+            TopicPartition topicPartition = new TopicPartition(TOPIC_SPARK, i);
+            Map<TopicPartition, RecordsToDelete> deleteMap = new HashMap<>();
+            deleteMap.put(topicPartition, RecordsToDelete.beforeOffset(-1));
+            kafkaAdmin.deleteRecords(deleteMap);
         }
 
         // clean checkpoint
         FileUtils.deleteQuietly(new File(checkpointDir));
+        FileUtils.deleteQuietly(new File(outDir));
     }
 
 
@@ -85,6 +99,7 @@ class SparkCertificationStreamingKafkaTest {
     static void afterAll() {
         kafkaConsumer.close();
         kafkaProducer.close();
+        kafkaAdmin.close();
         spark.stop();
     }
 
@@ -142,6 +157,54 @@ class SparkCertificationStreamingKafkaTest {
         KafkaCore.produce(kafkaProducer, lastEvt);
 
         // batch 0
+        Dataset<Row> df = spark.readStream()
+                .format("kafka")
+                .option("kafka.bootstrap.servers", servers)
+                .option("startingOffsets", "earliest")
+                .option("subscribe", TOPIC_SPARK)
+                .load()
+                .selectExpr("*", "spark_partition_id() as spi", "CAST(key AS STRING) as key_str", "CAST(value AS STRING) as value_str");
+
+        df
+                .drop("key", "value")
+                .writeStream()
+                .outputMode(OutputMode.Append())
+                .trigger(Trigger.AvailableNow())
+                .format("parquet")
+                .option("checkpointLocation", checkpointDir)
+                .option("path", outDir)
+                .start()
+                .awaitTermination();
+
+        if (1 == 2) return;
+
+        // batch 1
+        KafkaCore.injectDataToTopic(kafkaProducer, TOPIC_SPARK);
+        spark.readStream()
+                .format("kafka")
+                .option("kafka.bootstrap.servers", servers)
+                .option("startingOffsets", "earliest")
+                .option("subscribe", TOPIC_SPARK)
+                .load()
+                .selectExpr("*", "spark_partition_id() as spi", "CAST(key AS STRING) as key_str", "CAST(value AS STRING) as value_str")
+                .drop("key", "value")
+                .writeStream()
+                .outputMode(OutputMode.Append())
+                .trigger(Trigger.AvailableNow())
+                .format("parquet")
+                .option("checkpointLocation", checkpointDir)
+                .option("path", outDir)
+                .start()
+                .awaitTermination();
+
+        // then
+        Assertions.assertThat(spark.read().parquet(outDir).count()).isEqualTo(21);
+    }
+
+
+    @Test
+    void test() throws TimeoutException, StreamingQueryException, ExecutionException, InterruptedException {
+        // batch 0
         spark.readStream()
                 .format("kafka")
                 .option("kafka.bootstrap.servers", servers)
@@ -181,14 +244,4 @@ class SparkCertificationStreamingKafkaTest {
         // then
         Assertions.assertThat(spark.read().parquet(outDir).count()).isEqualTo(21);
     }
-
-
-    @Test
-    void test() {
-        // todo
-        //.withWatermark("timestamp", "1 second")
-        //.dropDuplicatesWithinWatermark("value_str")
-    }
-
-
 }
