@@ -187,8 +187,7 @@ class SparkCertificationIcebergTest {
                 .outputMode(OutputMode.Complete())
                 .trigger(Trigger.AvailableNow())
                 .option("checkpointLocation", checkpointDir)
-                .option("path",  outDir)
-                .toTable("new_steaming_table")
+                .toTable("sandbox.schema.new_steaming_table")
                 .awaitTermination();
     }
 
