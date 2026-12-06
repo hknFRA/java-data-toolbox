@@ -3,6 +3,7 @@ package infrastructure.spark.certification;
 import infrastructure.kafka.KafkaClients;
 import infrastructure.kafka.KafkaCore;
 import infrastructure.spark.SparkCore;
+import infrastructure.spark.SparkKafka;
 import org.apache.commons.io.FileUtils;
 import org.apache.kafka.clients.admin.AdminClient;
 import org.apache.kafka.clients.admin.AdminClientConfig;
@@ -10,13 +11,15 @@ import org.apache.kafka.clients.consumer.ConsumerConfig;
 import org.apache.kafka.clients.consumer.KafkaConsumer;
 import org.apache.kafka.clients.producer.KafkaProducer;
 import org.apache.kafka.clients.producer.ProducerConfig;
-import org.apache.spark.sql.Dataset;
-import org.apache.spark.sql.Row;
-import org.apache.spark.sql.SaveMode;
-import org.apache.spark.sql.SparkSession;
+import org.apache.kafka.clients.producer.ProducerRecord;
+import org.apache.spark.sql.*;
 import org.apache.spark.sql.catalyst.analysis.NoSuchTableException;
 import org.apache.spark.sql.catalyst.analysis.TableAlreadyExistsException;
+import org.apache.spark.sql.streaming.OutputMode;
 import org.apache.spark.sql.streaming.StreamingQueryException;
+import org.apache.spark.sql.streaming.Trigger;
+import org.apache.spark.sql.types.DataTypes;
+import org.apache.spark.sql.types.StructType;
 import org.assertj.core.api.Assertions;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeEach;
@@ -52,7 +55,7 @@ class SparkCertificationIcebergTest {
     // spark
     static SparkSession spark = SparkCore.getUnitTestSparkSessionWithIceberg();
     String checkpointDir = "./spark-streaming-checkpoint";
-    String outDir = "./local/file-123";
+    String outDir = "./local/file-streaming-iceberg";
 
     @BeforeEach
     void beforeEach(EmbeddedKafkaBroker broker) throws ExecutionException, InterruptedException {
@@ -127,4 +130,66 @@ class SparkCertificationIcebergTest {
         df.show();
         Assertions.assertThat(df.count()).isEqualTo(100);
     }
+
+    @Test
+    void test_read_kafka_as_batch() throws ExecutionException, InterruptedException, TimeoutException, StreamingQueryException {
+        // https://iceberg.apache.org/docs/latest/spark-structured-streaming/#streaming-writes
+
+        // given
+        ProducerRecord<String, String> lastEvt = KafkaCore.injectDataToTopic(kafkaProducer, TOPIC_SPARK);
+        KafkaCore.produce(kafkaProducer, lastEvt);
+        StructType structType = new StructType()
+                .add("id", DataTypes.LongType)
+                .add("uuid", DataTypes.StringType);
+
+        // batch 0
+        Dataset<Row> df = SparkKafka.readBatch(spark, TOPIC_SPARK, servers)
+                .select(
+                        functions.col("value"),
+                        functions.from_json(
+                                functions.col("value"),
+                                structType
+                        ).alias("parsed"))
+                .selectExpr("*", "parsed.*");
+
+        df.show(false);
+        df.printSchema();
+    }
+
+    @Test
+    void test_read_kafka_write_iceberg() throws ExecutionException, InterruptedException, TimeoutException, StreamingQueryException {
+        // https://iceberg.apache.org/docs/latest/spark-structured-streaming/#streaming-writes
+
+        // given
+        ProducerRecord<String, String> lastEvt = KafkaCore.injectDataToTopic(kafkaProducer, TOPIC_SPARK);
+        KafkaCore.produce(kafkaProducer, lastEvt);
+        StructType structType = new StructType()
+                .add("id", DataTypes.LongType)
+                .add("uuid", DataTypes.StringType);
+
+        // batch 0
+        spark.readStream()
+                .format("kafka")
+                .option("kafka.bootstrap.servers", servers)
+                .option("startingOffsets", "earliest")
+                .option("subscribe", TOPIC_SPARK)
+                .load()
+                .selectExpr("*", "spark_partition_id() as spi", "CAST(key AS STRING) as key_str", "CAST(value AS STRING) as value_str")
+                .withColumn("value_struct", functions.from_json(new Column("value_str"), structType))
+                .drop("key", "value", "value_str")
+                .selectExpr("*", "value_struct.*")
+                // agg
+                .withWatermark("timestamp", "10 minutes")
+                .agg(functions.sum("id").as("sum_"))
+                // write
+                .writeStream()
+                .format("iceberg")
+                .outputMode(OutputMode.Complete())
+                .trigger(Trigger.AvailableNow())
+                .option("checkpointLocation", checkpointDir)
+                .option("path",  outDir)
+                .toTable("new_steaming_table")
+                .awaitTermination();
+    }
+
 }
