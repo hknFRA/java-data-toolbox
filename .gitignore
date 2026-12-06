@@ -45,6 +45,7 @@ memory.wal
 # spark
 spark-warehouse
 hive-warehouse
+iceberg-warehouse
 metastore_db
 derby.log
 spark-event

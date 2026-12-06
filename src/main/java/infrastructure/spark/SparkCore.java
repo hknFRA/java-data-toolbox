@@ -56,6 +56,27 @@ public class SparkCore {
                 .getOrCreate();
     }
 
+
+    /// * install iceberg spark dependency \
+    /// maven : org.apache.iceberg:iceberg-spark-runtime \
+    /// should install {@link org.apache.iceberg.spark.extensions.IcebergSparkSessionExtensions}
+    /// * links \
+    /// [medium](https://medium.com/@tglawless/apache-spark-structured-streaming-in-pyspark-with-apache-iceberg-kafka-5df6e929185f)
+    /// [medium](https://medium.com/@ishan.das387/local-iceberg-with-java-and-spark-164e0ba3801a)
+    /// [clickhouse](https://clickhouse.com/resources/engineering/apache-iceberg-local-pyspark)
+    public static SparkSession getUnitTestSparkSessionWithIceberg() {
+        return SparkSession.builder()
+                .appName("unit-test-spark-session-hive")
+                .master("local[1]")
+                // iceberg extension
+                .config("spark.sql.extensions", "org.apache.iceberg.spark.extensions.IcebergSparkSessionExtensions")
+                // dynamic key conf 'sandbox'
+                .config("spark.sql.catalog.sandbox", "org.apache.iceberg.spark.SparkCatalog")
+                .config("spark.sql.catalog.sandbox.type", "hadoop")
+                .config("spark.sql.catalog.sandbox.warehouse", "./iceberg-warehouse")
+                .getOrCreate();
+    }
+
     /// 2 level of spark installation
     /// * Java Maven : build spark application. only maven dependency not pull all spark components
     /// * Spark distribution : contains all spark component (spark-shell, spark-sql CLI, spark-history-server)

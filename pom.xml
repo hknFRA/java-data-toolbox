@@ -23,6 +23,7 @@
         kafka : used by kafka as it's written in scala
         -->
         <spark.version>4.1.1</spark.version>
+        <spark-major.version>4.1</spark-major.version>
         <scala.main.version>2.13</scala.main.version>
 
         <!-- kafka -->
@@ -470,6 +471,12 @@
             <scope>test</scope>
         </dependency>
 
+        <dependency>
+            <groupId>org.apache.iceberg</groupId>
+            <artifactId>iceberg-spark-runtime-${spark-major.version}_${scala.main.version}</artifactId>
+            <version>1.12.0</version>
+        </dependency>
+
     </dependencies>
 
     <build>
@@ -483,6 +490,7 @@
                     <argLine>
                         --add-opens=java.base/java.io=ALL-UNNAMED
                         --add-opens=java.base/java.net=ALL-UNNAMED
+                        --add-opens=java.base/java.nio=ALL-UNNAMED
                     </argLine>
                     <environmentVariables>
                         <FLYWAY_NATIVE_CONNECTORS>true</FLYWAY_NATIVE_CONNECTORS>
