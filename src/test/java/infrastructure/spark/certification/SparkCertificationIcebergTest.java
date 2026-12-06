@@ -56,6 +56,7 @@ class SparkCertificationIcebergTest {
     static SparkSession spark = SparkCore.getUnitTestSparkSessionWithIceberg();
     String checkpointDir = "./spark-streaming-checkpoint";
     String outDir = "./local/file-streaming-iceberg";
+    String appendTableDir = "./iceberg-warehouse/schema/new_steaming_table_append";
 
     @BeforeEach
     void beforeEach(EmbeddedKafkaBroker broker) throws ExecutionException, InterruptedException {
@@ -89,6 +90,7 @@ class SparkCertificationIcebergTest {
         // clean checkpoint
         FileUtils.deleteQuietly(new File(checkpointDir));
         FileUtils.deleteQuietly(new File(outDir));
+        FileUtils.deleteQuietly(new File(appendTableDir));
     }
 
 
@@ -161,14 +163,86 @@ class SparkCertificationIcebergTest {
         // https://iceberg.apache.org/docs/latest/spark-structured-streaming/#streaming-writes
 
         // given
-        ProducerRecord<String, String> lastEvt = KafkaCore.injectDataToTopic(kafkaProducer, TOPIC_SPARK);
-        KafkaCore.produce(kafkaProducer, lastEvt);
         StructType structType = new StructType()
                 .add("id", DataTypes.LongType)
                 .add("uuid", DataTypes.StringType);
+        String tableFqn = "sandbox.schema.new_steaming_table";
 
         // batch 0
-        spark.readStream()
+        {
+            KafkaCore.injectDataToTopic(kafkaProducer, TOPIC_SPARK);
+
+            spark.readStream()
+                    .format("kafka")
+                    .option("kafka.bootstrap.servers", servers)
+                    .option("startingOffsets", "earliest")
+                    .option("subscribe", TOPIC_SPARK)
+                    .load()
+                    .selectExpr("*", "spark_partition_id() as spi", "CAST(key AS STRING) as key_str", "CAST(value AS STRING) as value_str")
+                    .withColumn("value_struct", functions.from_json(new Column("value_str"), structType))
+                    .drop("key", "value", "value_str")
+                    .selectExpr("*", "value_struct.*")
+                    // agg
+                    //.withWatermark("timestamp", "10 minutes")
+                    .select(functions.count("id").as("c_"))
+                    // write
+                    .writeStream()
+                    .format("iceberg")
+                    .outputMode(OutputMode.Complete())
+                    .trigger(Trigger.AvailableNow())
+                    .option("checkpointLocation", checkpointDir)
+                    .toTable(tableFqn)
+                    .awaitTermination();
+
+            // then
+            Dataset<Row> dfResult = spark.read().format("iceberg").table(tableFqn);
+            dfResult.show();
+        }
+
+        // batch 1
+        {
+            KafkaCore.injectDataToTopic(kafkaProducer, TOPIC_SPARK);
+            //           KafkaCore.injectDataToTopic(kafkaProducer, TOPIC_SPARK);
+
+            spark.readStream()
+                    .format("kafka")
+                    .option("kafka.bootstrap.servers", servers)
+                    .option("startingOffsets", "earliest")
+                    .option("subscribe", TOPIC_SPARK)
+                    .load()
+                    .selectExpr("*", "spark_partition_id() as spi", "CAST(key AS STRING) as key_str", "CAST(value AS STRING) as value_str")
+                    .withColumn("value_struct", functions.from_json(new Column("value_str"), structType))
+                    .drop("key", "value", "value_str")
+                    .selectExpr("*", "value_struct.*")
+                    // agg
+                    //.withWatermark("timestamp", "10 minutes")
+                    .select(functions.count("id").as("c_"))
+                    // write
+                    .writeStream()
+                    .format("iceberg")
+                    .outputMode(OutputMode.Complete())
+                    .trigger(Trigger.AvailableNow())
+                    .option("checkpointLocation", checkpointDir)
+                    .toTable(tableFqn)
+                    .awaitTermination();
+
+            // then
+            Dataset<Row> dfResult = spark.read().format("iceberg").table(tableFqn);
+            dfResult.show();
+        }
+    }
+
+
+    @Test
+    void test_read_kafka_write_iceberg_append() throws
+            ExecutionException, InterruptedException, TimeoutException, StreamingQueryException {
+
+        // given
+        StructType structType = new StructType()
+                .add("id", DataTypes.LongType)
+                .add("uuid", DataTypes.StringType);
+        String tableFqn = "sandbox.schema.new_steaming_table_append";
+        Dataset<Row> datasource = spark.readStream()
                 .format("kafka")
                 .option("kafka.bootstrap.servers", servers)
                 .option("startingOffsets", "earliest")
@@ -177,18 +251,47 @@ class SparkCertificationIcebergTest {
                 .selectExpr("*", "spark_partition_id() as spi", "CAST(key AS STRING) as key_str", "CAST(value AS STRING) as value_str")
                 .withColumn("value_struct", functions.from_json(new Column("value_str"), structType))
                 .drop("key", "value", "value_str")
-                .selectExpr("*", "value_struct.*")
-                // agg
-                .withWatermark("timestamp", "10 minutes")
-                .agg(functions.sum("id").as("sum_"))
-                // write
-                .writeStream()
-                .format("iceberg")
-                .outputMode(OutputMode.Complete())
-                .trigger(Trigger.AvailableNow())
-                .option("checkpointLocation", checkpointDir)
-                .toTable("sandbox.schema.new_steaming_table")
-                .awaitTermination();
+                .selectExpr("*", "value_struct.*");
+
+        // batch 0
+        {
+            KafkaCore.injectDataToTopic(kafkaProducer, TOPIC_SPARK);
+
+            datasource
+                    .writeStream()
+                    .format("iceberg")
+                    .outputMode(OutputMode.Append())
+                    .trigger(Trigger.AvailableNow())
+                    .option("checkpointLocation", checkpointDir)
+                    .toTable(tableFqn)
+                    .awaitTermination();
+
+            // then
+            Dataset<Row> dfResult = spark.read().format("iceberg").table(tableFqn);
+            Assertions.assertThat(dfResult.count()).isEqualTo(10L);
+        }
+
+        // batch 1
+        {
+            KafkaCore.injectDataToTopic(kafkaProducer, TOPIC_SPARK);
+            KafkaCore.injectDataToTopic(kafkaProducer, TOPIC_SPARK);
+            KafkaCore.injectDataToTopic(kafkaProducer, TOPIC_SPARK);
+            KafkaCore.injectDataToTopic(kafkaProducer, TOPIC_SPARK);
+
+            datasource
+                    .writeStream()
+                    .format("iceberg")
+                    .outputMode(OutputMode.Append())
+                    .trigger(Trigger.AvailableNow())
+                    .option("checkpointLocation", checkpointDir)
+                    .toTable(tableFqn)
+                    .awaitTermination();
+
+            // then
+            Dataset<Row> dfResult = spark.read().format("iceberg").table(tableFqn);
+            Assertions.assertThat(dfResult.count()).isEqualTo(50L);
+        }
+
     }
 
 }

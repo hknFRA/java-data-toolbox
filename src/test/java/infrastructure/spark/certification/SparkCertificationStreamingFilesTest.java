@@ -73,14 +73,13 @@ class SparkCertificationStreamingFilesTest {
                 .repartition(1);
         dfIn.write().mode(SaveMode.Overwrite).parquet("./local/files-append");
         StructType schema = dfIn.schema();
-        String checkpointLocation = "./spark-streaming-checkpoint";
 
         // when
         Dataset<Row> df = spark.readStream().schema(schema).parquet("./local/files-append").repartition(1);
         StreamingQuery start = df.writeStream()
                 .trigger(Trigger.AvailableNow())
                 .format("console")
-                .option("checkpointLocation", checkpointLocation)
+                .option("checkpointLocation", checkpointDir)
                 .option("truncate", false)
                 .start();
         start.awaitTermination();
@@ -101,7 +100,7 @@ class SparkCertificationStreamingFilesTest {
                 .writeStream()
                 .trigger(Trigger.AvailableNow())
                 .format("console")
-                .option("checkpointLocation", checkpointLocation)
+                .option("checkpointLocation", checkpointDir)
                 .option("truncate", false)
                 .start()
                 .awaitTermination();
