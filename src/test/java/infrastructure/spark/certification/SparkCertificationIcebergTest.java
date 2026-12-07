@@ -3,7 +3,6 @@ package infrastructure.spark.certification;
 import infrastructure.kafka.KafkaClients;
 import infrastructure.kafka.KafkaCore;
 import infrastructure.spark.SparkCore;
-import infrastructure.spark.SparkKafka;
 import org.apache.commons.io.FileUtils;
 import org.apache.kafka.clients.admin.AdminClient;
 import org.apache.kafka.clients.admin.AdminClientConfig;
@@ -11,7 +10,6 @@ import org.apache.kafka.clients.consumer.ConsumerConfig;
 import org.apache.kafka.clients.consumer.KafkaConsumer;
 import org.apache.kafka.clients.producer.KafkaProducer;
 import org.apache.kafka.clients.producer.ProducerConfig;
-import org.apache.kafka.clients.producer.ProducerRecord;
 import org.apache.spark.sql.*;
 import org.apache.spark.sql.catalyst.analysis.NoSuchTableException;
 import org.apache.spark.sql.catalyst.analysis.TableAlreadyExistsException;
@@ -42,21 +40,24 @@ import static infrastructure.spark.certification.SparkCertificationStreamingKafk
 @EmbeddedKafka(topics = {TOPIC_SPARK})
 class SparkCertificationIcebergTest {
 
-    // params
-    static final String TOPIC_SPARK = "my-topic-spark-test";
-
-    // init vars
+    // kafka
     boolean kafkaClientsOK;
     static KafkaConsumer<String, String> kafkaConsumer;
     static KafkaProducer<String, String> kafkaProducer;
     static AdminClient kafkaAdmin;
     static String servers;
+    static final String TOPIC_SPARK = "my-topic-spark-test";
 
     // spark
     static SparkSession spark = SparkCore.getUnitTestSparkSessionWithIceberg();
     String checkpointDir = "./spark-streaming-checkpoint";
     String outDir = "./local/file-streaming-iceberg";
-    String appendTableDir = "./iceberg-warehouse/schema/new_steaming_table_append";
+
+    // iceberg
+    String appendTable = "sandbox.schema.kafka_to_iceberg_steaming_table_append";
+    String completeTable = "sandbox.schema.kafka_to_iceberg_steaming_table_complete";
+    String appendTableDir = "./iceberg-warehouse/schema/kafka_to_iceberg_steaming_table_append";
+    String completeTableDir = "./iceberg-warehouse/schema/kafka_to_iceberg_steaming_table_complete";
 
     @BeforeEach
     void beforeEach(EmbeddedKafkaBroker broker) throws ExecutionException, InterruptedException {
@@ -91,6 +92,7 @@ class SparkCertificationIcebergTest {
         FileUtils.deleteQuietly(new File(checkpointDir));
         FileUtils.deleteQuietly(new File(outDir));
         FileUtils.deleteQuietly(new File(appendTableDir));
+        FileUtils.deleteQuietly(new File(completeTableDir));
     }
 
 
@@ -134,57 +136,39 @@ class SparkCertificationIcebergTest {
     }
 
     @Test
-    void test_read_kafka_as_batch() throws ExecutionException, InterruptedException, TimeoutException, StreamingQueryException {
+    void test_read_kafka_write_aggregation_iceberg_complete() throws ExecutionException, InterruptedException, TimeoutException, StreamingQueryException {
         // https://iceberg.apache.org/docs/latest/spark-structured-streaming/#streaming-writes
 
-        // given
-        ProducerRecord<String, String> lastEvt = KafkaCore.injectDataToTopic(kafkaProducer, TOPIC_SPARK);
-        KafkaCore.produce(kafkaProducer, lastEvt);
-        StructType structType = new StructType()
-                .add("id", DataTypes.LongType)
-                .add("uuid", DataTypes.StringType);
-
-        // batch 0
-        Dataset<Row> df = SparkKafka.readBatch(spark, TOPIC_SPARK, servers)
-                .select(
-                        functions.col("value"),
-                        functions.from_json(
-                                functions.col("value"),
-                                structType
-                        ).alias("parsed"))
-                .selectExpr("*", "parsed.*");
-
-        df.show(false);
-        df.printSchema();
-    }
-
-    @Test
-    void test_read_kafka_write_iceberg() throws ExecutionException, InterruptedException, TimeoutException, StreamingQueryException {
-        // https://iceberg.apache.org/docs/latest/spark-structured-streaming/#streaming-writes
+        spark.conf().set("spark.sql.shuffle.partitions", "1");
 
         // given
         StructType structType = new StructType()
                 .add("id", DataTypes.LongType)
                 .add("uuid", DataTypes.StringType);
-        String tableFqn = "sandbox.schema.new_steaming_table";
+        String tableFqn = completeTable;
+        String batchUuidCol = "batchUuid";
+        Dataset<Row> datasource = spark.readStream()
+                .format("kafka")
+                .option("kafka.bootstrap.servers", servers)
+                .option("startingOffsets", "earliest")
+                .option("subscribe", TOPIC_SPARK)
+                .load()
+                .selectExpr("*", "spark_partition_id() as spi", "CAST(key AS STRING) as key_str", "CAST(value AS STRING) as value_str")
+                .withColumn("value_struct", functions.from_json(new Column("value_str"), structType))
+                .drop("key", "value", "value_str")
+                .selectExpr("*", "value_struct.*");
 
         // batch 0
         {
+            String batchUuid = UUID.randomUUID().toString();
             KafkaCore.injectDataToTopic(kafkaProducer, TOPIC_SPARK);
 
-            spark.readStream()
-                    .format("kafka")
-                    .option("kafka.bootstrap.servers", servers)
-                    .option("startingOffsets", "earliest")
-                    .option("subscribe", TOPIC_SPARK)
-                    .load()
-                    .selectExpr("*", "spark_partition_id() as spi", "CAST(key AS STRING) as key_str", "CAST(value AS STRING) as value_str")
-                    .withColumn("value_struct", functions.from_json(new Column("value_str"), structType))
-                    .drop("key", "value", "value_str")
-                    .selectExpr("*", "value_struct.*")
+            datasource
+                    .withColumn(batchUuidCol, functions.lit(batchUuid))
                     // agg
                     //.withWatermark("timestamp", "10 minutes")
-                    .select(functions.count("id").as("c_"))
+                    .groupBy(functions.col(batchUuidCol))
+                    .agg(functions.count(batchUuidCol))
                     // write
                     .writeStream()
                     .format("iceberg")
@@ -201,22 +185,16 @@ class SparkCertificationIcebergTest {
 
         // batch 1
         {
+            String batchUuid = UUID.randomUUID().toString();
             KafkaCore.injectDataToTopic(kafkaProducer, TOPIC_SPARK);
-            //           KafkaCore.injectDataToTopic(kafkaProducer, TOPIC_SPARK);
-
-            spark.readStream()
-                    .format("kafka")
-                    .option("kafka.bootstrap.servers", servers)
-                    .option("startingOffsets", "earliest")
-                    .option("subscribe", TOPIC_SPARK)
-                    .load()
-                    .selectExpr("*", "spark_partition_id() as spi", "CAST(key AS STRING) as key_str", "CAST(value AS STRING) as value_str")
-                    .withColumn("value_struct", functions.from_json(new Column("value_str"), structType))
-                    .drop("key", "value", "value_str")
-                    .selectExpr("*", "value_struct.*")
+            KafkaCore.injectDataToTopic(kafkaProducer, TOPIC_SPARK);
+            KafkaCore.injectDataToTopic(kafkaProducer, TOPIC_SPARK);
+            datasource
+                    .withColumn(batchUuidCol, functions.lit(batchUuid))
                     // agg
                     //.withWatermark("timestamp", "10 minutes")
-                    .select(functions.count("id").as("c_"))
+                    .groupBy(functions.col(batchUuidCol))
+                    .agg(functions.count(batchUuidCol))
                     // write
                     .writeStream()
                     .format("iceberg")
@@ -241,7 +219,6 @@ class SparkCertificationIcebergTest {
         StructType structType = new StructType()
                 .add("id", DataTypes.LongType)
                 .add("uuid", DataTypes.StringType);
-        String tableFqn = "sandbox.schema.new_steaming_table_append";
         Dataset<Row> datasource = spark.readStream()
                 .format("kafka")
                 .option("kafka.bootstrap.servers", servers)
@@ -263,11 +240,11 @@ class SparkCertificationIcebergTest {
                     .outputMode(OutputMode.Append())
                     .trigger(Trigger.AvailableNow())
                     .option("checkpointLocation", checkpointDir)
-                    .toTable(tableFqn)
+                    .toTable(appendTable)
                     .awaitTermination();
 
             // then
-            Dataset<Row> dfResult = spark.read().format("iceberg").table(tableFqn);
+            Dataset<Row> dfResult = spark.read().format("iceberg").table(appendTable);
             Assertions.assertThat(dfResult.count()).isEqualTo(10L);
         }
 
@@ -284,11 +261,11 @@ class SparkCertificationIcebergTest {
                     .outputMode(OutputMode.Append())
                     .trigger(Trigger.AvailableNow())
                     .option("checkpointLocation", checkpointDir)
-                    .toTable(tableFqn)
+                    .toTable(appendTable)
                     .awaitTermination();
 
             // then
-            Dataset<Row> dfResult = spark.read().format("iceberg").table(tableFqn);
+            Dataset<Row> dfResult = spark.read().format("iceberg").table(appendTable);
             Assertions.assertThat(dfResult.count()).isEqualTo(50L);
         }
 
