@@ -9,12 +9,15 @@ import java.sql.SQLException;
 
 public record JdbcSecrets(
         String url,
+        String database,
         String id,
         String pass
 ) {
     public static JdbcSecrets getJdbcSecrets(DataSource dataSource) {
         try {
-            String url = dataSource.getConnection().getMetaData().getURL();
+            String url = dataSource.getConnection().getMetaData().getConnection().getMetaData().getURL();
+            String database = url.contains("postgres") ?
+                    url.replaceFirst("^.*/", "") : null;
             String id = dataSource.getConnection().getMetaData().getUserName();
 
             String pass;
@@ -24,7 +27,7 @@ public record JdbcSecrets(
                 pass = null;
             }
 
-            return new JdbcSecrets(url, id, pass);
+            return new JdbcSecrets(url, database, id, pass);
         } catch (SQLException e) {
             throw new RuntimeException(e);
         }
@@ -35,7 +38,7 @@ public record JdbcSecrets(
             String url = dataSource.getConnection().getMetaData().getURL();
             String id = dataSource.getConnection().getMetaData().getUserName();
             String pass = null;
-            return new JdbcSecrets(url, id, pass);
+            return new JdbcSecrets(url, null, id, pass);
         } catch (SQLException e) {
             throw new RuntimeException(e);
         }
