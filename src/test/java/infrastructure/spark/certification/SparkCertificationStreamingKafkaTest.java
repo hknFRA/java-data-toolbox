@@ -259,7 +259,37 @@ class SparkCertificationStreamingKafkaTest {
                 .awaitTermination();
 
         // then
-        Dataset<Row> memoryTable = spark.read().table("memory_sink_table");
-        memoryTable.show(false);
+        spark.read().table("memory_sink_table").show(false);
+
+        Thread.sleep(200);
+        KafkaCore.injectDataToTopic(kafkaProducer, TOPIC_SPARK);
+
+        // batch 1
+        spark
+                // source
+                .readStream()
+                .format("kafka")
+                .option("kafka.bootstrap.servers", servers)
+                .option("startingOffsets", "earliest")
+                .option("subscribe", TOPIC_SPARK)
+                .load()
+                .selectExpr("*", "spark_partition_id() as spi", "CAST(key AS STRING) as key_str", "CAST(value AS STRING) as value_str")
+                .drop("key", "value")
+                // agg
+                .groupBy(functions.window(functions.col("timestamp"), "1 second"))
+                .agg(functions.count("*").as("count"))
+                // sink
+                .writeStream()
+                .outputMode(OutputMode.Complete())
+                .trigger(Trigger.AvailableNow())
+                .queryName("memory_sink_table")
+                .format("memory")
+                .option("checkpointLocation", checkpointDir)
+                .option("path", outDir)
+                .start()
+                .awaitTermination();
+
+        // then
+        spark.read().table("memory_sink_table").show(false);
     }
 }

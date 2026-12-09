@@ -35,6 +35,9 @@ class SparkCertificationTODOTest {
     // functions.grouping_id()
     // dfFinal.rollup()
     // dfFinal.cube()
+    // explode
+    // arrays
+    // lists
 
 
     /// spark streaming an partitioning when reading data
@@ -43,4 +46,10 @@ class SparkCertificationTODOTest {
     // // todo streaming
     //    //.withWatermark("timestamp", "1 second")
     //    //.dropDuplicatesWithinWatermark("value_str")
+
+    // watermark
+
+    // todo
+    // pandas API
+    // python udf
 }
