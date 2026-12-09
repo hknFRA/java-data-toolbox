@@ -566,22 +566,24 @@ class SparkCertificationTrainingTest {
         // 2
         // right enrich pivot dataframe / NO SHUFFLE
         String[] cols = dfPivot.columns();
-        ArrayList<Column> pivotCols = new ArrayList<>(Arrays.stream(cols).filter(s -> !Objects.equals(s, cols[0])).map(Column::new).toList());
-        Column RightSum = pivotCols.stream().reduce(functions::try_add).orElseThrow();
-        Dataset<Row> dfPivotSumRight = dfPivot.na().fill(0L).withColumn("sum", RightSum);
+        String groupCol = cols[0];
+        ArrayList<Column> pivotCols = new ArrayList<>(Arrays.stream(cols).filter(s -> !Objects.equals(s, groupCol)).map(Column::new).toList());
+        Column rightSum = pivotCols.stream().reduce(functions::try_add).orElseThrow();
+        Dataset<Row> dfPivotSumRight = dfPivot.na().fill(0L).withColumn("sum", rightSum);
         dfPivotSumRight.show();
 
         // 3
         // bottom enrich pivot dataframe / NO SHUFFLE
         String[] rightColsString = dfPivotSumRight.columns();
-        ArrayList<Column> rightCols = new ArrayList<>(Arrays.stream(rightColsString).filter(s -> !Objects.equals(s, cols[0])).map(Column::new).toList());
+        ArrayList<Column> rightCols = new ArrayList<>(Arrays.stream(rightColsString).filter(s -> !Objects.equals(s, groupCol)).map(Column::new).toList());
         ArrayList<Column> bottomSums = new ArrayList<>();
         rightCols.forEach(column -> bottomSums.add(functions.sum(column).as(column.toString())));
         Dataset<Row> dfPivotSumBottom = dfPivotSumRight
                 .select(bottomSums.toArray(new Column[0]))
-                .withColumn(cols[0], functions.lit(null));
+                .withColumn(groupCol, functions.lit(null));
         dfPivotSumBottom.show();
 
+        // 4
         // final df
         Dataset<Row> dfFinal = dfPivotSumRight.unionByName(dfPivotSumBottom);
         dfFinal.show();
