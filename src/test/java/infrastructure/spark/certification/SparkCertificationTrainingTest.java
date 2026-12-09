@@ -587,11 +587,17 @@ class SparkCertificationTrainingTest {
         // final df
         Dataset<Row> dfFinal = dfPivotSumRight.unionByName(dfPivotSumBottom);
         dfFinal.show();
+        Assertions.assertThat(dfFinal.count()).isEqualTo(4L);
+        Assertions.assertThat(dfFinal.columns().length).isEqualTo(8L); // 6 cities cols + 1 group col + 1 right sum col
+
+
     }
 
-
     // todo
-    // intersect()
     // saprk default paralleisme == cores ?
+    // intersect()
+    // functions.grouping_id()
+    // dfFinal.rollup()
+    // dfFinal.cube()
 
 }
