@@ -552,7 +552,8 @@ class SparkCertificationTrainingTest {
         // given
         Dataset<Row> df1 = spark.read().option("header", true).csv("src/test/resources/samples/s11_others_contries.csv");
 
-        // when
+        // 1
+        // pivot table
         Dataset<Row> dfPivot = df1.groupBy("continent")
                 .pivot("pays")
                 .agg(functions.count("ville"));
@@ -563,16 +564,31 @@ class SparkCertificationTrainingTest {
         Assertions.assertThat(dfPivot.columns().length).isEqualTo(7L); // 6 cities cols + 1 group col
 
         // 2
-        // enrich pivot dataframe
+        // right enrich pivot dataframe / NO SHUFFLE
         String[] cols = dfPivot.columns();
         ArrayList<Column> pivotCols = new ArrayList<>(Arrays.stream(cols).filter(s -> !Objects.equals(s, cols[0])).map(Column::new).toList());
-        Column pivotSum = pivotCols.stream().reduce(functions::try_add).orElseThrow();
-        dfPivot.na().fill(0L).withColumn("sum", pivotSum).show();
+        Column RightSum = pivotCols.stream().reduce(functions::try_add).orElseThrow();
+        Dataset<Row> dfPivotSumRight = dfPivot.na().fill(0L).withColumn("sum", RightSum);
+        dfPivotSumRight.show();
+
+        // 3
+        // bottom enrich pivot dataframe / NO SHUFFLE
+        String[] rightColsString = dfPivotSumRight.columns();
+        ArrayList<Column> rightCols = new ArrayList<>(Arrays.stream(rightColsString).filter(s -> !Objects.equals(s, cols[0])).map(Column::new).toList());
+        ArrayList<Column> bottomSums = new ArrayList<>();
+        rightCols.forEach(column -> bottomSums.add(functions.sum(column).as(column.toString())));
+        Dataset<Row> dfPivotSumBottom = dfPivotSumRight
+                .select(bottomSums.toArray(new Column[0]))
+                .withColumn(cols[0], functions.lit(null));
+        dfPivotSumBottom.show();
+
+        // final df
+        Dataset<Row> dfFinal = dfPivotSumRight.unionByName(dfPivotSumBottom);
+        dfFinal.show();
     }
 
 
     // todo
-    // df1.groupBy("pays").pivot()
     // intersect()
     // saprk default paralleisme == cores ?
 
