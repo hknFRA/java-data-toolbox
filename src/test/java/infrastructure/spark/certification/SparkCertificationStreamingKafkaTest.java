@@ -11,9 +11,7 @@ import org.apache.kafka.clients.consumer.KafkaConsumer;
 import org.apache.kafka.clients.producer.KafkaProducer;
 import org.apache.kafka.clients.producer.ProducerConfig;
 import org.apache.kafka.clients.producer.ProducerRecord;
-import org.apache.spark.sql.Dataset;
-import org.apache.spark.sql.Row;
-import org.apache.spark.sql.SparkSession;
+import org.apache.spark.sql.*;
 import org.apache.spark.sql.streaming.OutputMode;
 import org.apache.spark.sql.streaming.StreamingQuery;
 import org.apache.spark.sql.streaming.StreamingQueryException;
@@ -226,5 +224,42 @@ class SparkCertificationStreamingKafkaTest {
         // then
         Dataset<Row> memoryTable = spark.read().table("memory_sink_table");
         memoryTable.show();
+    }
+
+    @Test
+    void test_kafka_to_memory_sink_agg_complete() throws TimeoutException, StreamingQueryException, ExecutionException, InterruptedException {
+        // inject data
+        KafkaCore.injectDataToTopic(kafkaProducer, TOPIC_SPARK);
+        Thread.sleep(1000);
+        KafkaCore.injectDataToTopic(kafkaProducer, TOPIC_SPARK);
+
+        // batch 0
+        spark
+                // source
+                .readStream()
+                .format("kafka")
+                .option("kafka.bootstrap.servers", servers)
+                .option("startingOffsets", "earliest")
+                .option("subscribe", TOPIC_SPARK)
+                .load()
+                .selectExpr("*", "spark_partition_id() as spi", "CAST(key AS STRING) as key_str", "CAST(value AS STRING) as value_str")
+                .drop("key", "value")
+                // agg
+                .groupBy(functions.window(functions.col("timestamp"), "1 second"))
+                .agg(functions.count("*").as("count"))
+                // sink
+                .writeStream()
+                .outputMode(OutputMode.Complete())
+                .trigger(Trigger.AvailableNow())
+                .queryName("memory_sink_table")
+                .format("memory")
+                .option("checkpointLocation", checkpointDir)
+                .option("path", outDir)
+                .start()
+                .awaitTermination();
+
+        // then
+        Dataset<Row> memoryTable = spark.read().table("memory_sink_table");
+        memoryTable.show(false);
     }
 }
