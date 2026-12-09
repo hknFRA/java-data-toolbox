@@ -39,4 +39,8 @@ class SparkCertificationTODOTest {
 
     /// spark streaming an partitioning when reading data
     /// spark.conf.set("spark.sal.sources.partitionOverwriteMode" "dynamic")
+
+    // // todo streaming
+    //    //.withWatermark("timestamp", "1 second")
+    //    //.dropDuplicatesWithinWatermark("value_str")
 }

@@ -196,10 +196,35 @@ class SparkCertificationStreamingKafkaTest {
     }
 
 
-    // todo
-    //.withWatermark("timestamp", "1 second")
-    //.dropDuplicatesWithinWatermark("value_str")
     @Test
-    void test() throws TimeoutException, StreamingQueryException, ExecutionException, InterruptedException {
+    void test_kafka_to_memory_sink() throws TimeoutException, StreamingQueryException, ExecutionException, InterruptedException {
+        // inject data
+        ProducerRecord<String, String> lastEvt = KafkaCore.injectDataToTopic(kafkaProducer, TOPIC_SPARK);
+
+        // batch 0
+        spark
+                // source
+                .readStream()
+                .format("kafka")
+                .option("kafka.bootstrap.servers", servers)
+                .option("startingOffsets", "earliest")
+                .option("subscribe", TOPIC_SPARK)
+                .load()
+                .selectExpr("*", "spark_partition_id() as spi", "CAST(key AS STRING) as key_str", "CAST(value AS STRING) as value_str")
+                .drop("key", "value")
+                // sink
+                .writeStream()
+                .outputMode(OutputMode.Append())
+                .trigger(Trigger.AvailableNow())
+                .queryName("memory_sink_table")
+                .format("memory")
+                .option("checkpointLocation", checkpointDir)
+                .option("path", outDir)
+                .start()
+                .awaitTermination();
+
+        // then
+        Dataset<Row> memoryTable = spark.read().table("memory_sink_table");
+        memoryTable.show();
     }
 }
