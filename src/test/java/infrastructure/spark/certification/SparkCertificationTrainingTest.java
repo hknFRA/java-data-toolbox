@@ -593,11 +593,4 @@ class SparkCertificationTrainingTest {
 
     }
 
-    // todo
-    // saprk default paralleisme == cores ?
-    // intersect()
-    // functions.grouping_id()
-    // dfFinal.rollup()
-    // dfFinal.cube()
-
 }

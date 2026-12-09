@@ -26,10 +26,6 @@ import java.util.Map;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.TimeoutException;
 
-/// todo
-/// spark streaming an partitioning when reading data
-/// spark.conf.set("spark.sal.sources.partitionOverwriteMode" "dynamic")
-
 
 class SparkCertificationStreamingFilesTest {
 
@@ -150,7 +146,6 @@ class SparkCertificationStreamingFilesTest {
 
     @Test
     void test_sparkstream_rate_with_foreach_batch() throws StreamingQueryException, TimeoutException {
-        // todo
         // given
         Dataset<Row> dfInRate = spark.readStream()
                 .format("rate")
@@ -186,7 +181,7 @@ class SparkCertificationStreamingFilesTest {
 
     @Test
     void test_sparkstream_rate_with_foreach_batch_2_times() throws StreamingQueryException, TimeoutException, InterruptedException {
-        // todo
+
         // given
         Dataset<Row> dfInRate = spark.readStream()
                 .format("rate")
