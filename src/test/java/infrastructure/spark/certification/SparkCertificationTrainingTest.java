@@ -545,4 +545,35 @@ class SparkCertificationTrainingTest {
         df2.show(false);
     }
 
+
+    @Test
+    void test_pivot_agg() {
+        // 1
+        // given
+        Dataset<Row> df1 = spark.read().option("header", true).csv("src/test/resources/samples/s11_others_contries.csv");
+
+        // when
+        Dataset<Row> dfPivot = df1.groupBy("continent")
+                .pivot("pays")
+                .agg(functions.count("ville"));
+        dfPivot.show();
+
+        // then
+        Assertions.assertThat(dfPivot.count()).isEqualTo(3L);
+        Assertions.assertThat(dfPivot.columns().length).isEqualTo(7L); // 6 cities cols + 1 group col
+
+        // 2
+        // enrich pivot dataframe
+        String[] cols = dfPivot.columns();
+        ArrayList<Column> pivotCols = new ArrayList<>(Arrays.stream(cols).filter(s -> !Objects.equals(s, cols[0])).map(Column::new).toList());
+        Column pivotSum = pivotCols.stream().reduce(functions::try_add).orElseThrow();
+        dfPivot.na().fill(0L).withColumn("sum", pivotSum).show();
+    }
+
+
+    // todo
+    // df1.groupBy("pays").pivot()
+    // intersect()
+    // saprk default paralleisme == cores ?
+
 }
