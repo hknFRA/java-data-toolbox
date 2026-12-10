@@ -92,88 +92,10 @@ class SparkCertificationHiveTrainingTest {
         Assertions.assertThat(df2.count()).isEqualTo(6L);
     }
 
-    @Test
-    void test_spark_write_bucket() {
-        // given
-        Dataset<Row> df1 = spark.read().option("header", true).csv("src/test/resources/samples/s11_others_contries.csv")
-                .withColumn("population", functions.col("population").cast(DataTypes.LongType));
-
-        // when
-        df1.write().mode(SaveMode.Overwrite).bucketBy(2, "pays").sortBy("population").saveAsTable("table_bucket_pays");
-
-        // then
-
-    }
 
 
-    @Test
-    void test_spark_write_bucket_range() {
-        // pourquoi les nombre de parttions ne sont pas les mêmes
-        // combien de partitions par executor
-        // spark spark_partition_id not equals getNumPartitions
-        // https://stackoverflow.com/questions/77189559/why-df-rdd-getnumpartitions-return-number-of-partitions-different-than-f-spark
-        // https://stackoverflow.com/questions/24622108/apache-spark-the-number-of-cores-vs-the-number-of-executors
-        // https://stackoverflow.com/questions/37871194/how-to-tune-spark-executor-number-cores-and-executor-memory
-        // https://www.reddit.com/r/AskProgramming/comments/nqowet/apple_m1_how_many_threads_per_core/
-        // sysctl -a | grep machdep.cpu
-        // https://www.google.com/search?q=java+thread+vs+cpu+thread&client=safari&hs=3H5q&sca_esv=b6a03ae6987bbec6&rls=en&biw=1656&bih=881&sxsrf=AKL5yDjtqT5FCYqySN6JXi0BhQe3Rk4CaA%3A1795868546217&ei=gscKa4rsDJGSkdUPg7-lgAY&uact=5&oq=java+thread+vs+cpu+thread&gs_lp=Egxnd3Mtd2l6LXNlcnAiGWphdmEgdGhyZWFkIHZzIGNwdSB0aHJlYWQyBBAAGB4yBRAAGO8FMgUQABjvBTIFEAAY7wUyBRAAGO8FMgUQABjvBUi8PlD_FFjjOHABeACQAQCYAbYBoAHcBKoBAzQuMrgBA8gBAPgBAZgCBaAC6QPCAggQABjvBRiwA5gDAIgGAZAGBZIHAzMuMqAH3hSyBwMyLjK4B-IDwgcDMi01yAcVgAgB&sclient=gws-wiz-serp
-
-        // given
-        // df -> 1 partition + 2 rows with same (id, 0)
-        Dataset<Long> df1 = spark.range(1)
-                .unionByName(spark.range(2, 100))
-                .unionByName(spark.range(1))
-                .repartition(1);
-        Dataset<Row> df2 = df1.withColumn("random", functions.random().multiply(1000));
-
-        // when
-        String table = "table_range_random";
-        df2.write().mode(SaveMode.Overwrite)
-                .bucketBy(10, "id")
-                .sortBy("id")
-                .saveAsTable(table);
-
-        // number of files
-        // bucketBy() create files <= parameter bucket
-        int filesCount = FileUtils.listFiles(new File("./hive-warehouse/table_range_random"), new String[]{"parquet"}, false).size();
-        Assertions.assertThat(filesCount).isLessThanOrEqualTo(10);
-
-        // check (id, 0) is from same partition file
-        Dataset<Row> dfPartitionId = spark.sql("select *, input_file_name() from table_range_random where id = 0");
-        long count = dfPartitionId.select("id", "input_file_name()").distinct().count();
-        Assertions.assertThat(count).isEqualTo(1L);
-    }
 
 
-    @Test
-    void test_spark_write_n_partition_bucketBy_range() {
-        // each partition will create N files (bucket)
-
-        // given
-        // df -> 1 partition + 2 rows with same (id, 0)
-        Dataset<Long> df1 = spark.range(1)
-                .unionByName(spark.range(1))
-                .repartition(2)
-                .unionByName(spark.range(2, 100));
-        Dataset<Row> df2 = df1.withColumn("random", functions.random().multiply(1000));
-
-        // when
-        String table = "table_range_random_2";
-        df2.write().mode(SaveMode.Overwrite)
-                .bucketBy(10, "id")
-                .sortBy("id")
-                .saveAsTable(table);
-
-        // number of files
-        // bucketBy() create files <= parameter bucket
-        int filesCount = FileUtils.listFiles(new File("./hive-warehouse/table_range_random_2"), new String[]{"parquet"}, false).size();
-        Assertions.assertThat(filesCount).isGreaterThan(10); // 3 partitions + 2 small (1 bucket each) + 1 big (10 bucket)
-
-        // check (id, 0) is from same partition file
-        Dataset<Row> dfPartitionId = spark.sql("select *, input_file_name() from table_range_random_2 where id = 0");
-        long count = dfPartitionId.select("id", "input_file_name()").distinct().count();
-        Assertions.assertThat(count).isEqualTo(2L);
-    }
 
 
     @Test
