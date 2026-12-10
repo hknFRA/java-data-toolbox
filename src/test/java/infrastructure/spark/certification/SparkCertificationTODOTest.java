@@ -38,6 +38,7 @@ class SparkCertificationTODOTest {
     // explode
     // arrays
     // lists
+    // array_contains()
 
 
     /// spark streaming an partitioning when reading data

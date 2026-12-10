@@ -609,4 +609,30 @@ class SparkCertificationTrainingTest {
         Assertions.assertThat(collectAsList).hasSize(100);
     }
 
+    @Test
+    void test_groupby_direct() {
+        String idCol = "id";
+        String valueCol = "value";
+        Dataset<Row> df = spark
+                .range(100).withColumn(valueCol, functions.random().multiply(100))
+                .unionByName(spark.range(100).withColumn(valueCol, functions.random().multiply(100)));
+
+        df.groupBy(idCol).avg(valueCol).show(false);
+    }
+
+    @Test
+    void test_sort_with_null() {
+        String idCol = "id";
+        String valueCol = "value";
+        Dataset<Row> df = spark.range(10)
+                .withColumn(idCol, functions.col(idCol));
+        Dataset<Row> dfWithNull = spark.range(5)
+                .withColumn(idCol, functions.lit(null));
+
+        df.unionByName(dfWithNull)
+                .sort(functions.col(idCol).asc())
+                .show(false);
+        df.printSchema();
+    }
+
 }
