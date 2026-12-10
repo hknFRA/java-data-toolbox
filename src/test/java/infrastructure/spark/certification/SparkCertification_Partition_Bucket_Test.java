@@ -17,7 +17,10 @@ import org.junit.jupiter.api.extension.RegisterExtension;
 import tools.logger.Slf4jWithLogback;
 
 import java.io.File;
+import java.util.Collection;
+import java.util.List;
 import java.util.Map;
+import java.util.stream.Stream;
 
 class SparkCertification_Partition_Bucket_Test {
 
@@ -27,12 +30,15 @@ class SparkCertification_Partition_Bucket_Test {
             EmbeddedPostgresExtension.preparedDatabase(
                     FlywayPreparer.forClasspathLocation("db-testing/postgres/migration"));
 
+    // jdbc
     JdbcSecrets secrets = JdbcSecrets.getJdbcSecrets(db.getTestDatabase());
     String url = secrets.url();
     String id = secrets.id();
     String pass = "";
 
+    // spark
     static SparkSession spark = SparkCore.getUnitTestSparkSessionWithHive();
+    String outDir = "./work";
 
     @BeforeEach
     void beforeEach() {
@@ -42,9 +48,11 @@ class SparkCertification_Partition_Bucket_Test {
                 "org.apache.hadoop.mapreduce", "OFF",
                 "org.apache.parquet", "OFF"
         ));
-        FileUtils.deleteQuietly(new File("./work"));
         Dataset<Row> df = spark.read().option("header", true).csv("src/test/resources/samples/s1.csv");
         SparkPg.write(df, url, id, pass, "public", "table_countries", SaveMode.Overwrite, 10);
+
+        // delete dirs
+        FileUtils.deleteQuietly(new File(outDir));
     }
 
     @AfterAll
@@ -133,6 +141,46 @@ class SparkCertification_Partition_Bucket_Test {
         Dataset<Row> dfPartitionId = spark.sql("select *, input_file_name() from table_range_random_2 where id = 0");
         long count = dfPartitionId.select("id", "input_file_name()").distinct().count();
         Assertions.assertThat(count).isEqualTo(2L);
+    }
+
+
+    @Test
+    void spark_repartition_1_partitionBy_bucketBy() throws AnalysisException {
+        // given
+        Dataset<Row> dfIn = spark.read().option("header", true)
+                .csv("src/test/resources/samples/s11_others_contries.csv")
+                .withColumn("population", functions.col("population").cast(DataTypes.LongType));
+        int count = (int) dfIn.count();
+        String tablePartitionbyBucketby = "table_partitionby_bucketby";
+
+        // when
+        Dataset<Row> dfRp = dfIn.repartition(1)
+                .withColumn("pid", functions.spark_partition_id());
+        dfRp.show(false);
+        dfRp.write()
+             .partitionBy("continent")
+             .bucketBy(4, "pays")
+             .sortBy("id")
+             .mode(SaveMode.Overwrite)
+             .option("path", tablePartitionbyBucketby)
+             .saveAsTable(tablePartitionbyBucketby);
+        String tablePath = "./hive-warehouse/" + tablePartitionbyBucketby;
+
+        // then
+        // 1 dir by 'continent'
+        Stream<File> files = FileUtils
+                .listFilesAndDirs(new File(tablePath), null, null)
+                .stream().filter(file -> file.getPath().contains("continent"));
+        Assertions.assertThat(files).hasSize(3);
+
+        // 1 file by 'pays'. bucketBy <= desired buckets
+        Collection<File> totalFiles = FileUtils.listFiles(new File(tablePath), new String[]{"parquet"}, true);
+        Assertions.assertThat(totalFiles).hasSizeLessThanOrEqualTo(6);
+
+        // 1 'spark partitions' due to repartition(). part-00000
+        List<File> totalFilesWithPart = FileUtils.listFiles(new File(tablePath), new String[]{"parquet"}, true)
+                .stream().filter(file -> file.getPath().contains("part-00000")).toList();
+        Assertions.assertThat(totalFilesWithPart).hasSameSizeAs(totalFiles);
     }
 
 }
