@@ -593,4 +593,20 @@ class SparkCertificationTrainingTest {
 
     }
 
+
+    @Test
+    void test_take_collect() {
+        Dataset<Long> df = spark.range(100);
+        df.cache();
+
+        // take
+        List<Long> takeAsList = df.takeAsList(5);
+        System.out.println(takeAsList);
+
+        // collect
+        List<Long> collectAsList = df.collectAsList();
+        System.out.println(collectAsList);
+        Assertions.assertThat(collectAsList).hasSize(100);
+    }
+
 }
