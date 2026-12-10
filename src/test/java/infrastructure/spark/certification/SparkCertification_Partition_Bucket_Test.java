@@ -158,12 +158,12 @@ class SparkCertification_Partition_Bucket_Test {
                 .withColumn("pid", functions.spark_partition_id());
         dfRp.show(false);
         dfRp.write()
-             .partitionBy("continent")
-             .bucketBy(4, "pays")
-             .sortBy("id")
-             .mode(SaveMode.Overwrite)
-             .option("path", tablePartitionbyBucketby)
-             .saveAsTable(tablePartitionbyBucketby);
+                .partitionBy("continent")
+                .bucketBy(4, "pays")
+                .sortBy("id")
+                .mode(SaveMode.Overwrite)
+                .option("path", tablePartitionbyBucketby)
+                .saveAsTable(tablePartitionbyBucketby);
         String tablePath = "./hive-warehouse/" + tablePartitionbyBucketby;
 
         // then
@@ -173,7 +173,9 @@ class SparkCertification_Partition_Bucket_Test {
                 .stream().filter(file -> file.getPath().contains("continent"));
         Assertions.assertThat(files).hasSize(3);
 
-        // 1 file by 'pays'. bucketBy <= desired buckets
+        // 1 file by 'pays'.
+        // bucketBy <= desired buckets
+        // 1 spark partition --> N buckets
         Collection<File> totalFiles = FileUtils.listFiles(new File(tablePath), new String[]{"parquet"}, true);
         Assertions.assertThat(totalFiles).hasSizeLessThanOrEqualTo(6);
 
@@ -181,6 +183,51 @@ class SparkCertification_Partition_Bucket_Test {
         List<File> totalFilesWithPart = FileUtils.listFiles(new File(tablePath), new String[]{"parquet"}, true)
                 .stream().filter(file -> file.getPath().contains("part-00000")).toList();
         Assertions.assertThat(totalFilesWithPart).hasSameSizeAs(totalFiles);
+    }
+
+
+    @Test
+    void spark_repartition_6_partitionBy_bucketBy() throws AnalysisException {
+        // given
+        Dataset<Row> dfIn = spark.read().option("header", true)
+                .csv("src/test/resources/samples/s11_others_contries.csv")
+                .withColumn("population", functions.col("population").cast(DataTypes.LongType));
+        dfIn.cache();
+        long dfCount = dfIn.count();
+        String tablePartitionbyBucketby = "table_repartition_6_partitionby_bucketby";
+        int numPartitions = 6;
+        int numBuckets = 4;
+
+        // test only spark partitions < df count to have multiple rows on 1 spark partition
+        assert numPartitions < dfCount;
+
+        // when
+        Dataset<Row> dfRp = dfIn.repartition(numPartitions)
+                .withColumn("pid", functions.spark_partition_id());
+        dfRp.show(false);
+        dfRp.write()
+                .partitionBy("continent")
+                .bucketBy(numBuckets, "pays")
+                .sortBy("id")
+                .mode(SaveMode.Overwrite)
+                .option("path", tablePartitionbyBucketby)
+                .saveAsTable(tablePartitionbyBucketby);
+        String tablePath = "./hive-warehouse/" + tablePartitionbyBucketby;
+
+        // then
+        // 1 dir by 'continent'
+        Stream<File> files = FileUtils
+                .listFilesAndDirs(new File(tablePath), null, null)
+                .stream().filter(file -> file.getPath().contains("continent"));
+        Assertions.assertThat(files).hasSize(3);
+
+        // 1 file by 'pays'.
+        // at beginning multiple pays can be in same spark partition
+        // so pays already separated
+        // at the end same pays can be on different file
+        // worst case --> 1 file per row
+        Collection<File> totalFiles = FileUtils.listFiles(new File(tablePath), new String[]{"parquet"}, true);
+        Assertions.assertThat(totalFiles).hasSizeBetween(numPartitions, (int) dfCount);
     }
 
 }
