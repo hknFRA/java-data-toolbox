@@ -1,0 +1,9 @@
+id,continent,pays,ville,population
+1,EUROPE,FRANCE,PARIS,city population is : 100000
+2,EUROPE,FRANCE,LYON,city population is : 200000
+3,EUROPE,FRANCE,MARSEILLE,city population is : 30000
+4,EUROPE,SPAIN,MADRID,city population is : 1000
+5,EUROPE,ITALY,ROMA,city population is : 2000
+6,EUROPE,ENGLAND,LONDON,city population is : 1050
+7,AMERICA,USA,NEW-YORK,city population is : 9999999
+8,ASIA,JAPAN,TOKYO,city population is : 8888888
