@@ -12,7 +12,6 @@ import io.zonky.test.db.postgres.junit5.PreparedDbExtension;
 import org.apache.commons.io.FileUtils;
 import org.apache.spark.api.java.function.ReduceFunction;
 import org.apache.spark.sql.*;
-import org.apache.spark.sql.api.java.UDF1;
 import org.apache.spark.sql.types.DataTypes;
 import org.apache.spark.sql.types.StructType;
 import org.assertj.core.api.Assertions;
@@ -45,6 +44,11 @@ class SparkCertificationTrainingTest {
     NamedParameterJdbcTemplate namedParameterJdbcTemplate = JdbcTemplateClients.getNamedParameterJdbcTemplate(url, id, pass, PgCore.ORG_POSTGRESQL_DRIVER);
 
     JavaDatasetSuiteBase javaDatasetSuiteBase = new JavaDatasetSuiteBase();
+
+    // alias for functions.col
+    private static Column col(String name) {
+        return functions.col(name);
+    }
 
     @BeforeEach
     void beforeEach() {
@@ -642,9 +646,13 @@ class SparkCertificationTrainingTest {
         dfPopultation.printSchema();
 
         // explode
+        // default column name --> 'col'
         df.withColumn("split", functions.split(functions.col("population"), " "))
                 .withColumn("explode", functions.explode(functions.col("split")))
                 .show(false);
+        Dataset<Row> dfSelectExplode = df.withColumn("split", functions.split(functions.col("population"), " "))
+                .select(functions.explode(col("split")));
+        Assertions.assertThat(dfSelectExplode.columns()[0]).isEqualTo("col");
 
         // array contains
         df.withColumn("split", functions.split(functions.col("population"), " "))

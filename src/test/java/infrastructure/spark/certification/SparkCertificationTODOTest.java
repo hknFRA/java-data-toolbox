@@ -33,4 +33,11 @@ class SparkCertificationTODOTest {
     // todo
     // time functions
     // from_unixtime
+
+
+    // In Spark documentation,
+    //“core” is often used interchangeably with “thread”
+    //, although “thread” is the
+    //more accurate word. A single physical core may be able to make multiple threads available. So, it is better
+    //to say that a slot can span multiple threads.
 }
