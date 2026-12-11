@@ -107,32 +107,6 @@ class SparkCertificationTrainingTest {
                             functions.count("id").as("_count"));
         }
 
-        // 3. udf
-        {
-            // https://spark.apache.org/docs/latest/sql-ref-functions.html
-            // https://spark.apache.org/docs/latest/sql-ref-functions-udf-scalar.html
-            UDF1<Integer, Integer> udf1 = x -> {
-                int base = 1000;
-                return x + base;
-            };
-            spark.udf().register("udf_plus_x", udf1, DataTypes.IntegerType);
-            Dataset<Row> df = spark.sql("SELECT udf_plus_x(5)");
-        }
-
-        // 4. udf with associated column
-        {
-            // udf must be invoked with spark.sql() api (not compatible with df.select())
-            // udf can refer to a regular java object who is Serializable
-            // spark catalyst cannot optimize udf function
-
-            Random random = new Random();
-            UDF1<Long, Long> udf1 = columnValue -> columnValue + random.nextLong();
-            spark.udf().register("udf_column_plus_random", udf1, DataTypes.LongType);
-            //Dataset<Row> df = dfIn.selectExpr("select *, udf_column_plus_random(population) as random_population");
-            Dataset<Row> df = spark.sql("select *, udf_column_plus_random(population) as random_population from df_in");
-            df.show();
-        }
-
         // 5. filter / drop
         {
             Dataset<Row> df = dfIn.drop("population", "pays", "ville");
