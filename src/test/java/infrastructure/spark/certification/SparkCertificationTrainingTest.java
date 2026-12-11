@@ -14,6 +14,7 @@ import org.apache.spark.api.java.function.ReduceFunction;
 import org.apache.spark.sql.*;
 import org.apache.spark.sql.api.java.UDF1;
 import org.apache.spark.sql.types.DataTypes;
+import org.apache.spark.sql.types.StructField;
 import org.apache.spark.sql.types.StructType;
 import org.assertj.core.api.Assertions;
 import org.junit.jupiter.api.AfterAll;
@@ -633,6 +634,15 @@ class SparkCertificationTrainingTest {
                 .sort(functions.col(idCol).asc())
                 .show(false);
         df.printSchema();
+    }
+
+    @Test
+    void test_between() {
+        Dataset<Row> df = spark.range(10).withColumn("sum", functions.random().multiply(100));
+        Dataset<Row> dfFilter = df.filter(functions.col("id").between(2, 7));
+        // inclusive-inclusive
+        dfFilter.show();
+        Assertions.assertThat(dfFilter.count()).isEqualTo(6L);
     }
 
 }
