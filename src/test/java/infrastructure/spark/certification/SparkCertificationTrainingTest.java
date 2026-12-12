@@ -684,4 +684,48 @@ class SparkCertificationTrainingTest {
         df.sample(false, 0.9, 123).show(false);
     }
 
+    @Test
+    void test_write_default() {
+        spark.read().option("header", true).csv("src/test/resources/samples/s11_others_contries.csv")
+                .write().mode(SaveMode.Overwrite).save("./local/default_write");
+    }
+
+    @Test
+    void test_functions() {
+        spark.range(0, 20)
+                .repartition(4)
+                .withColumn("new_id", functions.monotonically_increasing_id())
+                .show(false);
+        /*
+        +---+-----------+
+        |id |new_id     |
+        +---+-----------+
+        |13 |0          |
+        |15 |1          |
+        |16 |2          |
+        |4  |3          |
+        |17 |4          |
+        |19 |8589934592 |
+        |3  |8589934593 |
+        |10 |8589934594 |
+        |8  |8589934595 |
+        |1  |8589934596 |
+        |11 |17179869184|
+        |7  |17179869185|
+        |5  |17179869186|
+        |2  |17179869187|
+        |18 |17179869188|
+        |14 |25769803776|
+        |0  |25769803777|
+        |6  |25769803778|
+        |9  |25769803779|
+        |12 |25769803780|
+        +---+-----------+
+        */
+    }
+
+    @Test
+    void test_given() {
+    }
+
 }

@@ -9,13 +9,14 @@ class SparkCertificationTODOTest {
     // dfFinal.rollup()
     // dfFinal.cube()
 
-    // todo complex structs
+    // todo complex structs : array, map, struct, variant
     // explode
     // arrays
     // lists
     // array_contains()
     // split( , )
 
+    // struct()
 
     /// spark streaming an partitioning when reading data
     /// spark.conf.set("spark.sal.sources.partitionOverwriteMode" "dynamic")
@@ -33,6 +34,7 @@ class SparkCertificationTODOTest {
     // todo
     // time functions
     // from_unixtime
+    // date_sub
 
 
     // In Spark documentation,
