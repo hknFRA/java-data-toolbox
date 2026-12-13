@@ -2,7 +2,6 @@ package infrastructure.spark.certification;
 
 import com.holdenkarau.spark.testing.JavaDatasetSuiteBase;
 import infrastructure.jdbc.JdbcSecrets;
-import infrastructure.jdbc.JdbcTemplateClients;
 import infrastructure.postgres.PgCore;
 import infrastructure.spark.SparkCore;
 import infrastructure.spark.SparkPg;
@@ -41,7 +40,7 @@ class SparkCertificationSparkContextTest {
 
     static SparkSession spark = SparkCore.getUnitTestSparkSession();
 
-    NamedParameterJdbcTemplate namedParameterJdbcTemplate = JdbcTemplateClients.getNamedParameterJdbcTemplate(url, id, pass, PgCore.ORG_POSTGRESQL_DRIVER);
+    NamedParameterJdbcTemplate namedParameterJdbcTemplate = PgCore.getJdbc(url, id, pass);
 
     JavaDatasetSuiteBase javaDatasetSuiteBase = new JavaDatasetSuiteBase();
 

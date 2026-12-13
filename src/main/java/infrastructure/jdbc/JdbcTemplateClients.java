@@ -2,7 +2,6 @@ package infrastructure.jdbc;
 
 import com.zaxxer.hikari.HikariConfig;
 import com.zaxxer.hikari.HikariDataSource;
-import infrastructure.postgres.PgSql;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
@@ -21,10 +20,7 @@ public class JdbcTemplateClients {
                                                                            String driver) {
 
         HikariDataSource hikariDataSource = getHikariDataSource(url, id, pass, driver);
-        NamedParameterJdbcTemplate jdbc = new NamedParameterJdbcTemplate(hikariDataSource);
-        long maxConnections = PgSql.getMaxConnections(jdbc);
-        log.info("get JDBC client OK. Max connections: {}", maxConnections);
-        return jdbc;
+        return new NamedParameterJdbcTemplate(hikariDataSource);
     }
 
     public static HikariDataSource getHikariDataSource(String url,

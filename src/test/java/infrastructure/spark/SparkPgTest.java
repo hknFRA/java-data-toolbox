@@ -2,26 +2,22 @@ package infrastructure.spark;
 
 import com.holdenkarau.spark.testing.JavaDatasetSuiteBase;
 import infrastructure.jdbc.JdbcSecrets;
-import infrastructure.jdbc.JdbcTemplateClients;
 import infrastructure.postgres.PgCore;
 import io.zonky.test.db.postgres.embedded.FlywayPreparer;
 import io.zonky.test.db.postgres.junit5.EmbeddedPostgresExtension;
 import io.zonky.test.db.postgres.junit5.PreparedDbExtension;
-import org.apache.spark.sql.*;
-import org.apache.spark.sql.api.java.UDF1;
-import org.apache.spark.sql.types.DataTypes;
-import org.apache.spark.sql.types.StructField;
-import org.apache.spark.sql.types.StructType;
+import org.apache.spark.sql.Dataset;
+import org.apache.spark.sql.Row;
+import org.apache.spark.sql.SaveMode;
+import org.apache.spark.sql.SparkSession;
 import org.assertj.core.api.Assertions;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.RegisterExtension;
 import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
 
-import java.util.List;
 import java.util.Map;
 import java.util.Properties;
-import java.util.Random;
 
 class SparkPgTest {
 
@@ -37,7 +33,7 @@ class SparkPgTest {
 
     SparkSession sparkSession = SparkCore.getUnitTestSparkSession();
 
-    NamedParameterJdbcTemplate namedParameterJdbcTemplate = JdbcTemplateClients.getNamedParameterJdbcTemplate(url, id, pass, PgCore.ORG_POSTGRESQL_DRIVER);
+    NamedParameterJdbcTemplate namedParameterJdbcTemplate = PgCore.getJdbc(url, id, pass);
 
     JavaDatasetSuiteBase javaDatasetSuiteBase = new JavaDatasetSuiteBase();
 

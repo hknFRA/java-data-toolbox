@@ -2,7 +2,6 @@ package infrastructure.spark.certification;
 
 import com.holdenkarau.spark.testing.JavaDatasetSuiteBase;
 import infrastructure.jdbc.JdbcSecrets;
-import infrastructure.jdbc.JdbcTemplateClients;
 import infrastructure.postgres.PgCore;
 import infrastructure.spark.SparkCore;
 import infrastructure.spark.SparkPg;
@@ -41,7 +40,7 @@ class SparkCertificationTrainingTest {
 
     static SparkSession spark = SparkCore.getUnitTestSparkSession();
 
-    NamedParameterJdbcTemplate namedParameterJdbcTemplate = JdbcTemplateClients.getNamedParameterJdbcTemplate(url, id, pass, PgCore.ORG_POSTGRESQL_DRIVER);
+    NamedParameterJdbcTemplate namedParameterJdbcTemplate = PgCore.getJdbc(url, id, pass);
 
     JavaDatasetSuiteBase javaDatasetSuiteBase = new JavaDatasetSuiteBase();
 
@@ -725,7 +724,18 @@ class SparkCertificationTrainingTest {
     }
 
     @Test
-    void test_given() {
+    void test_randomSplit() {
+        Dataset<Row>[] dfs = spark.read().option("header", true).csv("src/test/resources/samples/s11_others_contries.csv")
+                .randomSplit(new double[]{0.25, 0.85});
+        dfs[0].show();
+        dfs[1].show();
+    }
+
+    @Test
+    void test() {
+        spark.read().option("header", true).csv("src/test/resources/samples/s11_others_contries.csv")
+        ;
+        //functions.ifnull()
     }
 
 }

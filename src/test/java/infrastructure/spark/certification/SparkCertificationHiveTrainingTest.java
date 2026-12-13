@@ -2,7 +2,6 @@ package infrastructure.spark.certification;
 
 import com.holdenkarau.spark.testing.JavaDatasetSuiteBase;
 import infrastructure.jdbc.JdbcSecrets;
-import infrastructure.jdbc.JdbcTemplateClients;
 import infrastructure.postgres.PgCore;
 import infrastructure.spark.SparkCore;
 import infrastructure.spark.SparkPg;
@@ -40,7 +39,7 @@ class SparkCertificationHiveTrainingTest {
 
     static SparkSession spark = SparkCore.getUnitTestSparkSessionWithHive();
 
-    NamedParameterJdbcTemplate namedParameterJdbcTemplate = JdbcTemplateClients.getNamedParameterJdbcTemplate(url, id, pass, PgCore.ORG_POSTGRESQL_DRIVER);
+    NamedParameterJdbcTemplate namedParameterJdbcTemplate = PgCore.getJdbc(url, id, pass);
 
     JavaDatasetSuiteBase javaDatasetSuiteBase = new JavaDatasetSuiteBase();
 
@@ -91,11 +90,6 @@ class SparkCertificationHiveTrainingTest {
         Dataset<Row> df2 = spark.read().table(tableFqn);
         Assertions.assertThat(df2.count()).isEqualTo(6L);
     }
-
-
-
-
-
 
 
     @Test

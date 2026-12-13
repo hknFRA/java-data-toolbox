@@ -1,7 +1,6 @@
 package infrastructure.postgres;
 
 import infrastructure.jdbc.JdbcSecrets;
-import infrastructure.jdbc.JdbcTemplateClients;
 import io.zonky.test.db.postgres.embedded.FlywayPreparer;
 import io.zonky.test.db.postgres.junit5.EmbeddedPostgresExtension;
 import io.zonky.test.db.postgres.junit5.PreparedDbExtension;
@@ -32,7 +31,7 @@ class PgCoreTest {
     String id = secrets.id();
     String pass = "";
 
-    NamedParameterJdbcTemplate namedParameterJdbcTemplate = JdbcTemplateClients.getNamedParameterJdbcTemplate(url, id, pass, PgCore.ORG_POSTGRESQL_DRIVER);
+    NamedParameterJdbcTemplate namedParameterJdbcTemplate = PgCore.getJdbc(url, id, pass);
 
     @BeforeEach
     void beforeEach() throws IOException {
