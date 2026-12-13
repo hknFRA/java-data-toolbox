@@ -4,6 +4,7 @@ import infrastructure.spark.SparkCore;
 import org.apache.spark.sql.*;
 import org.apache.spark.sql.types.DataTypes;
 import org.assertj.core.api.Assertions;
+import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.Test;
 
 import java.util.ArrayList;
@@ -13,6 +14,11 @@ import java.util.Objects;
 public class SparkCertification_Grouping_Aggregations_Test {
 
     static SparkSession spark = SparkCore.getUnitTestSparkSession();
+
+    @AfterAll
+    static void afterAll() {
+        spark.stop();
+    }
 
 
     @Test

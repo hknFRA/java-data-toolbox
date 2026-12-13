@@ -29,12 +29,6 @@ class SparkCertificationTODOTest {
     // pandas API
     // python udf
 
-    // todo
-    // time functions
-    // from_unixtime
-    // date_sub
-    // date_diff
-
 
     // In Spark documentation,
     //“core” is often used interchangeably with “thread”

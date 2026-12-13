@@ -628,62 +628,6 @@ class SparkCertificationTrainingTest {
     }
 
     @Test
-    void test_list() {
-        Dataset<Row> df = spark.read().option("header", true).csv("src/test/resources/samples/s13_others_contries_with_text.csv");
-        df.cache();
-        df.show(false);
-
-        // split
-        // value to array
-        // get item on array
-        Dataset<Row> dfPopultation = df.withColumn("split", functions.split(functions.col("population"), " "))
-                .withColumn("size", functions.array_size(functions.col("split")))
-                .withColumn("item", functions.col("split")
-                        .getItem(functions.col("size").minus(1L))
-                        .cast(DataTypes.LongType));
-        dfPopultation.show(false);
-        dfPopultation.printSchema();
-
-        // explode
-        // default column name --> 'col'
-        df.withColumn("split", functions.split(functions.col("population"), " "))
-                .withColumn("explode", functions.explode(functions.col("split")))
-                .show(false);
-        Dataset<Row> dfSelectExplode = df.withColumn("split", functions.split(functions.col("population"), " "))
-                .select(functions.explode(col("split")));
-        Assertions.assertThat(dfSelectExplode.columns()[0]).isEqualTo("col");
-
-        // array contains
-        df.withColumn("split", functions.split(functions.col("population"), " "))
-                .withColumn("array_contains", functions.array_contains(functions.col("split"), "100000"))
-                .show(false);
-
-        // array_size == size
-        // array_size = array ONLY
-        // size = array OR map
-        df.withColumn("split", functions.split(functions.col("population"), " "))
-                .withColumn("array_size", functions.array_size(functions.col("split")))
-                .withColumn("size", functions.size(functions.col("split")))
-                .show(false);
-
-    }
-
-
-    @Test
-    void test_sample() {
-        Dataset<Row> df = spark.read().option("header", true).csv("src/test/resources/samples/s11_others_contries.csv");
-        df.sample(0.5).show(false);
-        df.sample(false, 0.9).show(false);
-
-        // allow duplicates
-        df.sample(true, 0.9).show(false);
-
-        // always same seed so always same sample
-        df.sample(false, 0.9, 123).show(false);
-        df.sample(false, 0.9, 123).show(false);
-    }
-
-    @Test
     void test_write_default() {
         spark.read().option("header", true).csv("src/test/resources/samples/s11_others_contries.csv")
                 .write().mode(SaveMode.Overwrite).save("./local/default_write");

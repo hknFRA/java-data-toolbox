@@ -4,11 +4,17 @@ import infrastructure.spark.SparkCore;
 import org.apache.spark.sql.Dataset;
 import org.apache.spark.sql.Row;
 import org.apache.spark.sql.SparkSession;
+import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.Test;
 
 public class SparkCertification_Summary_Sample_Test {
 
     static SparkSession spark = SparkCore.getUnitTestSparkSession();
+
+    @AfterAll
+    static void afterAll() {
+        spark.stop();
+    }
 
     @Test
     void test_sample() {
