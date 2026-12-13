@@ -35,6 +35,7 @@ class SparkCertificationTODOTest {
     // time functions
     // from_unixtime
     // date_sub
+    // date_diff
 
 
     // In Spark documentation,

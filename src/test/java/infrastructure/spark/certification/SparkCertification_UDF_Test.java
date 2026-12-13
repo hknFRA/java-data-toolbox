@@ -5,9 +5,9 @@ import org.apache.spark.sql.Dataset;
 import org.apache.spark.sql.Row;
 import org.apache.spark.sql.SparkSession;
 import org.apache.spark.sql.api.java.UDF1;
+import org.apache.spark.sql.expressions.UserDefinedFunction;
 import org.apache.spark.sql.functions;
 import org.apache.spark.sql.types.DataTypes;
-import org.assertj.core.api.Assertions;
 import org.junit.jupiter.api.Test;
 
 import java.util.Random;
@@ -18,7 +18,7 @@ public class SparkCertification_UDF_Test {
 
 
     @Test
-    void test_given_csv_should_be_transform_and_write_to_db_and_query_sql() {
+    void test_udf_declarative() {
         // given
         Dataset<Row> dfIn = spark.read().option("header", true).csv("src/test/resources/samples/s1.csv")
                 .withColumn("population", functions.col("population").cast(DataTypes.LongType));
@@ -66,6 +66,25 @@ public class SparkCertification_UDF_Test {
             Dataset<Row> df = spark.sql("select *, udf_column_plus_random(population) as random_population from df_in");
             df.show();
         }
+    }
+
+    @Test
+    void test_udf_programmatic() {
+        // other method
+
+        // given
+        Dataset<Row> dfIn = spark.read().option("header", true).csv("src/test/resources/samples/s1.csv")
+                .withColumn("population", functions.col("population").cast(DataTypes.LongType));
+        dfIn.createOrReplaceTempView("df_in");
+        dfIn.cache();
+
+        UserDefinedFunction udf = functions.udf(o -> {
+            long base = 1000L;
+            return (long) o + base;
+        }, DataTypes.LongType);
+
+        Dataset<Row> df = dfIn.withColumn("udf_column", udf.apply(functions.col("population")));
+        df.show();
     }
 
 
