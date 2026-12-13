@@ -77,4 +77,17 @@ public class SparkCertification_Grouping_Aggregations_Test {
 
     }
 
+    @Test
+    void test_cube() {
+        Dataset<Row> df1 = spark.read().option("header", true).csv("src/test/resources/samples/s11_others_contries.csv")
+                .withColumn("population", new Column("population").cast(DataTypes.LongType));
+
+
+        df1.filter("continent = 'EUROPE'")
+                .cube("continent", "pays")
+                .sum().as("sum_")
+                .sort("continent")
+                .show();
+    }
+
 }

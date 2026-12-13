@@ -6,8 +6,6 @@ class SparkCertificationTODOTest {
     // saprk default paralleisme == cores ?
     // intersect()
     // functions.grouping_id()
-    // dfFinal.rollup()
-    // dfFinal.cube()
 
     // todo complex structs : array, map, struct, variant
     // explode
