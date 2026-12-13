@@ -733,9 +733,9 @@ class SparkCertificationTrainingTest {
 
     @Test
     void test() {
-        spark.read().option("header", true).csv("src/test/resources/samples/s11_others_contries.csv")
-        ;
+        Dataset<Row> df = spark.read().option("header", true).csv("src/test/resources/samples/s11_others_contries.csv");
         //functions.ifnull()
+
     }
 
 }
