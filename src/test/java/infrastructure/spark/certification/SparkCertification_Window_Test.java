@@ -4,7 +4,10 @@ import infrastructure.spark.SparkCore;
 import org.apache.spark.sql.Column;
 import org.apache.spark.sql.SparkSession;
 import org.apache.spark.sql.functions;
+import org.apache.spark.sql.types.DataTypes;
+import org.apache.spark.storage.StorageLevel;
 import org.junit.jupiter.api.AfterAll;
+import org.junit.jupiter.api.Test;
 
 
 /*
@@ -34,6 +37,15 @@ public class SparkCertification_Window_Test {
     @AfterAll
     static void afterAll() {
         spark.stop();
+    }
+
+    @Test
+    void certification_Window_Test() {
+
+        System.out.println(DataTypes.StringType.simpleString());
+        System.out.println(DataTypes.StringType.prettyJson());
+
+
     }
 
 }
