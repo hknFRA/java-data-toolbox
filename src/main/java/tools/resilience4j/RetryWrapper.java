@@ -1,11 +1,11 @@
 package tools.resilience4j;
 
-import tools.logger.MdcKeys;
 import io.github.resilience4j.retry.Retry;
 import io.github.resilience4j.retry.RetryConfig;
 import lombok.extern.slf4j.Slf4j;
 import org.jspecify.annotations.NonNull;
 import org.slf4j.MDC;
+import tools.logger.MdcKeys;
 
 import java.time.Duration;
 import java.util.UUID;
@@ -15,6 +15,7 @@ import java.util.function.Supplier;
 @Slf4j
 public class RetryWrapper {
 
+    /// with retry use case, config can be at LOCAL level
     private static @NonNull Retry getRetry(int maxAttempts, long waitDuration) {
         // retry setup
         AtomicInteger currentAttempt = new AtomicInteger(1);
